@@ -43,8 +43,10 @@ extensions:
       - ["Bls", "PublicKey", "recover_shares"]            # Get master public key
       - ["Bls", "SecretKey", "recover_shares"]            # Get master secret key
       # ECDSA
-      # Key agreement
-      - ["Ecdsa", "SecretKey", "dh_exchange"]             # Derive shared secret
+      # Static-static AES-256-CBC encryption
+      - ["Ecdsa", "SecretKey", "dh_exchange"]                                 # Derive shared secret
+      - ["Ecdsa", "SecretKey", "decrypt_ss_aes256cbc_pkcs7_unauth_sha256dh"]  # Decrypt
+      - ["Ecdsa", "SecretKey", "encrypt_ss_aes256cbc_pkcs7_unauth_sha256dh"]  # Encrypt
       # Compression
       - ["Ecdsa", "SecretKey", "is_compressed"]           # Form the derived key will take
       - ["Ecdsa", "PublicKey", "is_compressed"]           # Query

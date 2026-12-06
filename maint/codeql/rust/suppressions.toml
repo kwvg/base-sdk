@@ -1,0 +1,5 @@
+# CodeQL does not model `fill_bytes` as overwriting its buffer, so the zeroed
+# IV it fills reads as hard-coded.
+[[finding]]
+path = "pkgs/pkc/src/dh/ecdsa_ops.rs"
+message = 'This hard-coded value is used as [["an initialization vector"|"relative:///pkgs/pkc/src/dh/ecdsa_ops.rs:40:67:40:69"]].'

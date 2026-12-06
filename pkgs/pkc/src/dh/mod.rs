@@ -10,6 +10,8 @@ mod bls_bytes;
 #[cfg(feature = "bls")]
 mod bls_ops;
 mod ecdsa_bytes;
+#[cfg(feature = "ecdsa")]
+mod ecdsa_ops;
 
 pub use bls_bytes::{
   BlsEsEnvelopeBytes, BlsEsMultiEnvelopeBytes, BlsShared, BLS_IV_SEED_LEN, BLS_MAX_MULTI_RECIPIENTS, BLS_SHARED_LEN,

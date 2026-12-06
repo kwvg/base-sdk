@@ -21,7 +21,7 @@ extern crate std;
 ))]
 compile_error!("dash-pkc requires ADX with `bls`, build with `-C target-feature=+adx` or enable `portable`");
 
-#[cfg(feature = "bls")]
+#[cfg(any(feature = "bls", feature = "ecdsa"))]
 mod aes_cbc;
 #[allow(unused_imports, reason = "ergonomic shim, exports may be unused")]
 mod prelude;
