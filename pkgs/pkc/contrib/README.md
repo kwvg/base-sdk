@@ -11,8 +11,8 @@ corpus on stdout.
 | Corpus | Program |
 | --- | --- |
 | `bls_aggregate.json5` | `gen_aggregate.cpp` |
+| `bls_envelope.json5` | `gen_envelope.cpp` |
 | `bls_hash.json5` | `gen_hash.cpp` |
-| `bls_ies.json5` | `gen_ies.cpp` |
 | `bls_keygen.json5` | `gen_keygen.cpp` |
 | `bls_llmq_100.json5` | `gen_llmq_100.cpp` |
 | `bls_read.json5` | `gen_read.cpp` |
@@ -31,9 +31,9 @@ show.
 
 `bls_read.json5` records how the library reads key and signature bytes under each scheme, as `gen_read.cpp` describes.
 
-`bls_ies.json5` records blobs keyed by each encoding of the shared point. The release's BLS-IES encryption keys each
-blob with the point's basic encoding, so `gen_ies.cpp` builds the blobs keyed by its legacy encoding from the release's
-key exchange, serialization and AES, which reproduce the release's blobs under the basic encoding.
+`bls_envelope.json5` records blobs keyed by each encoding of the shared point. The release's BLS-IES encryption keys
+each blob with the point's basic encoding, so `gen_envelope.cpp` builds the blobs keyed by its legacy encoding from the
+release's key exchange, serialization and AES, which reproduce the release's blobs under the basic encoding.
 
 ## Regenerating
 

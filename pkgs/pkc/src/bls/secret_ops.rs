@@ -6,7 +6,6 @@
 
 //! Scheme-generic BLS secret key.
 
-use super::byte_bags::BlsShared;
 use super::error::BlsError;
 use super::public_ops::BlsPublicKey;
 use super::scalar::Fr;
@@ -15,6 +14,7 @@ use super::sig_basic::BlsSignature;
 #[cfg(feature = "codec")]
 use super::BLS_SK_LEN;
 use super::{BlsScIetf, BlsSigId, BlsSkBytes};
+use crate::dh::BlsShared;
 use crate::prelude::*;
 
 #[cfg(feature = "codec")]

@@ -11,8 +11,9 @@ use super::error::BlsError;
 use super::group::{G1Affine, G2Affine, Point, G1, G2};
 use super::scalar::{Fr, FR_BITS};
 use super::schemes::BlsSchemeId;
-use super::{BlsShareId, BlsShared};
+use super::BlsShareId;
 use crate::aes_cbc::{self, AES_BLOCK_LEN, AES_KEY_LEN};
+use crate::dh::BlsShared;
 use crate::prelude::*;
 use crate::sealed::Sealed;
 

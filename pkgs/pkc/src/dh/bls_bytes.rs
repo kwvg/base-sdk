@@ -4,7 +4,7 @@
 // See the accompanying file LICENSE or https://opensource.org/license/MIT
 //
 
-//! Byte bags for ephemeral-static AES-256-CBC envelopes over BLS12-381.
+//! BLS12-381 Diffie-Hellman byte bags, the shared secret and its envelopes.
 
 #[cfg(feature = "codec")]
 use crate::bls::BlsError;
@@ -18,6 +18,7 @@ use cfg_if::cfg_if;
 use dash_num::Hash256;
 #[cfg(feature = "codec")]
 use dash_types::codec::{read_bytes, BaseCodec, DecodeError, EncodeBuf};
+use dash_types::make_sbytes;
 #[cfg(feature = "codec")]
 use dash_types::type_id::TypeId;
 #[cfg(feature = "codec")]
@@ -28,18 +29,26 @@ use hex_conservative::DisplayHex;
 
 use core::fmt;
 
+/// Raw shared secret length (G1 compressed).
+pub const BLS_SHARED_LEN: usize = 48;
+
 /// Byte length of the seed an encrypted message derives its IVs from.
-pub const IV_SEED_LEN: usize = 32;
+pub const BLS_IV_SEED_LEN: usize = 32;
 
 /// Largest recipient count (and index), an IV is derived for.
-pub const MAX_MULTI_RECIPIENTS: usize = 2048;
+pub const BLS_MAX_MULTI_RECIPIENTS: usize = 2048;
+
+make_sbytes! {
+  /// A Diffie-Hellman shared key, `sk * peer_pk`.
+  BlsShared, BLS_SHARED_LEN, nocodec
+}
 
 /// An envelope of AES-256-CBC ciphertext under an ephemeral key.
 #[derive(Clone, Eq, Hash, PartialEq)]
 #[cfg_attr(feature = "codec", derive(TypeId))]
 pub struct BlsEsEnvelopeBytes {
   ephemeral_pk: BlsPkBytes,
-  iv_seed: [u8; IV_SEED_LEN],
+  iv_seed: [u8; BLS_IV_SEED_LEN],
   ciphertext: Vec<u8>,
 }
 
@@ -47,7 +56,7 @@ pub struct BlsEsEnvelopeBytes {
 impl BaseCodec for BlsEsEnvelopeBytes {
   fn decode(data: &mut &[u8]) -> Result<Self, DecodeError> {
     let ephemeral_pk = BlsPkBytes::decode(data)?;
-    let iv_seed = <[u8; IV_SEED_LEN]>::decode(data)?;
+    let iv_seed = <[u8; BLS_IV_SEED_LEN]>::decode(data)?;
     let len = CompactSize::decode_len(data, MAX_SER_SIZE)?;
     Ok(Self {
       ephemeral_pk,
@@ -96,7 +105,7 @@ impl Hashable for BlsEsEnvelopeBytes {
 
 impl BlsEsEnvelopeBytes {
   /// Constructs from raw components.
-  pub fn new(ephemeral_pk: BlsPkBytes, iv_seed: [u8; IV_SEED_LEN], ciphertext: Vec<u8>) -> Self {
+  pub fn new(ephemeral_pk: BlsPkBytes, iv_seed: [u8; BLS_IV_SEED_LEN], ciphertext: Vec<u8>) -> Self {
     Self {
       ephemeral_pk,
       iv_seed,
@@ -115,7 +124,7 @@ impl BlsEsEnvelopeBytes {
   }
 
   /// The seed the recipient's IV is derived from.
-  pub fn iv_seed(&self) -> &[u8; IV_SEED_LEN] {
+  pub fn iv_seed(&self) -> &[u8; BLS_IV_SEED_LEN] {
     &self.iv_seed
   }
 }
@@ -145,7 +154,7 @@ impl fmt::Debug for BlsEsEnvelopeBytes {
 #[cfg_attr(feature = "codec", derive(TypeId))]
 pub struct BlsEsMultiEnvelopeBytes {
   ephemeral_pk: BlsPkBytes,
-  iv_seed: [u8; IV_SEED_LEN],
+  iv_seed: [u8; BLS_IV_SEED_LEN],
   ciphertexts: Vec<Vec<u8>>,
 }
 
@@ -153,11 +162,11 @@ pub struct BlsEsMultiEnvelopeBytes {
 impl BaseCodec for BlsEsMultiEnvelopeBytes {
   fn decode(data: &mut &[u8]) -> Result<Self, DecodeError> {
     let ephemeral_pk = BlsPkBytes::decode(data)?;
-    let iv_seed = <[u8; IV_SEED_LEN]>::decode(data)?;
+    let iv_seed = <[u8; BLS_IV_SEED_LEN]>::decode(data)?;
 
     // Each element is a `Vec` far wider than the length prefix that admitted it
     // so capacity is grown against content, not reserved.
-    let count = CompactSize::decode_len(data, MAX_MULTI_RECIPIENTS)?;
+    let count = CompactSize::decode_len(data, BLS_MAX_MULTI_RECIPIENTS)?;
     let mut ciphertexts = Vec::new();
     for _ in 0..count {
       let len = CompactSize::decode_len(data, MAX_SER_SIZE)?;
@@ -196,7 +205,7 @@ impl Hashable for BlsEsMultiEnvelopeBytes {
 
 impl BlsEsMultiEnvelopeBytes {
   /// Constructs from raw components.
-  pub fn new(ephemeral_pk: BlsPkBytes, iv_seed: [u8; IV_SEED_LEN], ciphertexts: Vec<Vec<u8>>) -> Self {
+  pub fn new(ephemeral_pk: BlsPkBytes, iv_seed: [u8; BLS_IV_SEED_LEN], ciphertexts: Vec<Vec<u8>>) -> Self {
     Self {
       ephemeral_pk,
       iv_seed,
@@ -215,7 +224,7 @@ impl BlsEsMultiEnvelopeBytes {
   }
 
   /// The seed every recipient's IV is derived from.
-  pub fn iv_seed(&self) -> &[u8; IV_SEED_LEN] {
+  pub fn iv_seed(&self) -> &[u8; BLS_IV_SEED_LEN] {
     &self.iv_seed
   }
 }
@@ -297,11 +306,11 @@ mod tests {
   use rstest::rstest;
 
   fn envelope(ciphertext: Vec<u8>) -> BlsEsEnvelopeBytes {
-    BlsEsEnvelopeBytes::new(BlsPkBytes::from_bytes([0xab; 48]), [0xcd; IV_SEED_LEN], ciphertext)
+    BlsEsEnvelopeBytes::new(BlsPkBytes::from_bytes([0xab; 48]), [0xcd; BLS_IV_SEED_LEN], ciphertext)
   }
 
   fn multi(ciphertexts: Vec<Vec<u8>>) -> BlsEsMultiEnvelopeBytes {
-    BlsEsMultiEnvelopeBytes::new(BlsPkBytes::from_bytes([0xab; 48]), [0xcd; IV_SEED_LEN], ciphertexts)
+    BlsEsMultiEnvelopeBytes::new(BlsPkBytes::from_bytes([0xab; 48]), [0xcd; BLS_IV_SEED_LEN], ciphertexts)
   }
 
   #[rstest]
@@ -367,14 +376,14 @@ mod tests {
   /// why the multi-recipient bag has no `Checkable` at all. A misaligned
   /// envelope clears the gate and is left to fail at the cipher.
   #[rstest]
-  #[case::whole_block([0xab; 48], [0xcd; IV_SEED_LEN], vec![0x11; 16], None)]
-  #[case::misaligned([0xab; 48], [0xcd; IV_SEED_LEN], vec![0x11; 17], None)]
-  #[case::empty_data([0xab; 48], [0xcd; IV_SEED_LEN], vec![], Some(BlsError::InvalidCiphertextLength))]
-  #[case::null_seed([0xab; 48], [0; IV_SEED_LEN], vec![0x11; 16], Some(BlsError::InvalidIvSeed))]
-  #[case::null_key([0; 48], [0xcd; IV_SEED_LEN], vec![0x11; 16], Some(BlsError::InvalidPublicKey))]
+  #[case::whole_block([0xab; 48], [0xcd; BLS_IV_SEED_LEN], vec![0x11; 16], None)]
+  #[case::misaligned([0xab; 48], [0xcd; BLS_IV_SEED_LEN], vec![0x11; 17], None)]
+  #[case::empty_data([0xab; 48], [0xcd; BLS_IV_SEED_LEN], vec![], Some(BlsError::InvalidCiphertextLength))]
+  #[case::null_seed([0xab; 48], [0; BLS_IV_SEED_LEN], vec![0x11; 16], Some(BlsError::InvalidIvSeed))]
+  #[case::null_key([0; 48], [0xcd; BLS_IV_SEED_LEN], vec![0x11; 16], Some(BlsError::InvalidPublicKey))]
   fn check_validates_each_field(
     #[case] ephemeral_pk: [u8; 48],
-    #[case] iv_seed: [u8; IV_SEED_LEN],
+    #[case] iv_seed: [u8; BLS_IV_SEED_LEN],
     #[case] ciphertext: Vec<u8>,
     #[case] fault: Option<BlsError>,
   ) {
@@ -415,7 +424,7 @@ mod tests {
       }
 
       fn assert_codec_vectors<S: BlsScheme>(scheme: &str) {
-        let corpus = Corpus::open(env!("CARGO_MANIFEST_DIR"), "bls_ies").scope(scheme);
+        let corpus = Corpus::open(env!("CARGO_MANIFEST_DIR"), "bls_envelope").scope(scheme);
         let eph_pk = BlsSecretKey::<S>::from_ikm(&RSEED[1]).unwrap().public_key().to_bytes();
 
         for v in corpus.vectors::<EnvelopeVec>("envelope") {
@@ -456,7 +465,7 @@ mod tests {
       /// The corpus records an empty ciphertext for an empty plaintext, which
       /// the crate neither writes nor decrypts.
       fn assert_encrypted_vectors<S: BlsScheme, T: BlsScheme, O: BlsScheme>(scheme: &str, list: &str) {
-        let corpus = Corpus::open(env!("CARGO_MANIFEST_DIR"), "bls_ies").scope(scheme);
+        let corpus = Corpus::open(env!("CARGO_MANIFEST_DIR"), "bls_envelope").scope(scheme);
         let eph_sk = BlsSecretKey::<S>::from_ikm(&RSEED[1]).unwrap();
         let (mut decrypted, mut empty, mut reproduced) = (0, 0, 0);
 

@@ -34,6 +34,7 @@ mod sealed {
 mod tests;
 
 pub mod bls;
+pub mod dh;
 pub mod ecdsa;
 pub mod eddsa;
 
