@@ -210,9 +210,9 @@ fn derive_share_n<S: BlsScheme>(bencher: Bencher, n: usize) {
     .bench(|| BlsSecretKey::<S>::derive_share(&master_refs, &id));
 }
 
-/// Sealing one blob to one recipient, over a plaintext of `n` blocks.
+/// Sealing one envelope to one recipient, over a plaintext of `n` blocks.
 #[divan::bench(types = [BlsScChia, BlsScIetf], args = [1, 2, 16])]
-fn ies_encrypt_n<S: BlsScheme>(bencher: Bencher, n: usize) {
+fn envelope_encrypt_n<S: BlsScheme>(bencher: Bencher, n: usize) {
   let pk = BlsSecretKey::<S>::from_ikm(&test_ikm(1)).unwrap().public_key();
   let plaintext = vec![0x42u8; n * 16];
   let mut rng = UnwrapErr(SysRng);
@@ -222,24 +222,24 @@ fn ies_encrypt_n<S: BlsScheme>(bencher: Bencher, n: usize) {
     .bench_local(|| pk.encrypt_es_aes256cbc_unauth_rawdh_as::<S>(&plaintext, &mut rng));
 }
 
-/// Opening one blob, paying for a DH exchange.
+/// Opening one envelope, paying for a DH exchange.
 #[divan::bench(types = [BlsScChia, BlsScIetf], args = [1, 2, 16])]
-fn ies_decrypt_n<S: BlsScheme>(bencher: Bencher, n: usize) {
+fn envelope_decrypt_n<S: BlsScheme>(bencher: Bencher, n: usize) {
   let sk = BlsSecretKey::<S>::from_ikm(&test_ikm(1)).unwrap();
   let plaintext = vec![0x42u8; n * 16];
-  let blob = sk
+  let envelope = sk
     .public_key()
     .encrypt_es_aes256cbc_unauth_rawdh_as::<S>(&plaintext, &mut UnwrapErr(SysRng))
     .unwrap();
 
   bencher
     .counter(ItemsCount::new(n))
-    .bench(|| sk.decrypt_es_aes256cbc_unauth_rawdh_as::<S>(&blob, 0));
+    .bench(|| sk.decrypt_es_aes256cbc_unauth_rawdh_as::<S>(&envelope, 0));
 }
 
 /// Sealing one 32-byte share to each of `n` recipients.
 #[divan::bench(types = [BlsScChia, BlsScIetf], args = [2, 10, 100])]
-fn ies_encrypt_multi_n<S: BlsScheme>(bencher: Bencher, n: usize) {
+fn envelope_encrypt_multi_n<S: BlsScheme>(bencher: Bencher, n: usize) {
   let pks: Vec<_> = (0..n)
     .map(|i| BlsSecretKey::<S>::from_ikm(&test_ikm(i)).unwrap().public_key())
     .collect();

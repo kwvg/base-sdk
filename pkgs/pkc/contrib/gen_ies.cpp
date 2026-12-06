@@ -4,9 +4,10 @@
  * See the accompanying file LICENSE or https://opensource.org/license/MIT
  */
 
-// Writes bls_ies.json5, encrypted blobs as the release serializes them, and
-// blobs the release encrypts and decrypts. The release keys its blobs with the
-// shared point's basic encoding; blobs keyed by its legacy encoding are built
+// Writes bls_ies.json5, envelopes as the release serializes them, and
+// envelopes the release encrypts and decrypts. The release keys its envelopes
+// with the shared point's basic encoding; envelopes keyed by its legacy
+// encoding are built
 // from the release's key exchange, serialization and AES.
 
 #include "util/core.hpp"
@@ -22,14 +23,14 @@ namespace {
 constexpr uint8_t kEphemeralSeedByte = 0x01;
 //! The byte the 32-byte IV seed repeats.
 constexpr uint8_t kIvSeedByte = 0x01;
-//! The byte a single blob repeats.
-constexpr uint8_t kBlobByte = 0x11;
-//! The byte the blob of recipient 0 repeats. Recipient i's repeats this
+//! The byte the ciphertext of a single envelope repeats.
+constexpr uint8_t kCiphertextByte = 0x11;
+//! The byte the ciphertext of recipient 0 repeats. Recipient i's repeats this
 //! plus i.
 constexpr uint8_t kRecipientByte = 0xa0;
-//! The data length of each single blob.
-constexpr std::array<size_t, 5> kBlobLens = {0, 16, 32, 252, 253};
-//! The data lengths of each multi-recipient set's blobs, by recipient.
+//! The ciphertext length of each single envelope.
+constexpr std::array<size_t, 5> kCiphertextLens = {0, 16, 32, 252, 253};
+//! The ciphertext lengths of each multi-recipient set, by recipient.
 constexpr std::array<std::initializer_list<size_t>, 5> kMultiLens = {
   {{}, {0}, {16}, {16, 0, 32}, {252, 253}}
 };
@@ -107,11 +108,11 @@ Bytes Decrypt(const Bytes& key, const uint256& iv, const Bytes& in)
 }
 
 /**
- * Throws unless recipient @p idx's blob of @p multi decrypts to its
- * plaintext. A blob keyed by the basic encoding goes through the release's
- * decrypt, as a multi-recipient blob and as a lone one; one keyed by the
- * legacy encoding goes through the primitives, and must not read back
- * through the release's decrypt unless empty.
+ * Throws unless recipient @p idx's ciphertext of @p multi decrypts to its
+ * plaintext. A ciphertext keyed by the basic encoding goes through the
+ * release's decrypt, as a multi-recipient envelope and as a lone one; one
+ * keyed by the legacy encoding goes through the primitives, and must not read
+ * back through the release's decrypt unless empty.
  */
 void CheckDecrypts(
   const CBLSIESMultiRecipientBlobs& multi, size_t idx, const Recipient& r, bool legacy
@@ -122,29 +123,29 @@ void CheckDecrypts(
     chain.ivSeed = multi.ivSeed;
     const Bytes key = SymKey(r.sk, multi.ephemeralPubKey, /*legacy=*/true);
     if (Decrypt(key, chain.GetIV(idx), multi.blobs.at(idx)) != r.plaintext) {
-      throw std::logic_error("the legacy-keyed blob does not decrypt back");
+      throw std::logic_error("the legacy-keyed ciphertext does not decrypt back");
     }
     CBLSIESMultiRecipientBlobs::Blob got;
     if (!r.plaintext.empty() && multi.Decrypt(idx, r.sk, got) && got == r.plaintext) {
-      throw std::logic_error("the legacy-keyed blob reads as a basic-keyed one");
+      throw std::logic_error("the legacy-keyed ciphertext reads as a basic-keyed one");
     }
     return;
   }
   CBLSIESMultiRecipientBlobs::Blob got;
   if (!multi.Decrypt(idx, r.sk, got) || got != r.plaintext) {
-    throw std::logic_error("the release does not decrypt its multi blob back");
+    throw std::logic_error("the release does not decrypt its multi-recipient envelope back");
   }
-  CBLSIESEncryptedBlob blob;
-  blob.ephemeralPubKey = multi.ephemeralPubKey;
-  blob.ivSeed = multi.ivSeed;
-  blob.data = multi.blobs.at(idx);
+  CBLSIESEncryptedBlob envelope;
+  envelope.ephemeralPubKey = multi.ephemeralPubKey;
+  envelope.ivSeed = multi.ivSeed;
+  envelope.data = multi.blobs.at(idx);
   CDataStream ds(SER_NETWORK, 0);
-  if (!blob.Decrypt(idx, r.sk, ds)) {
-    throw std::logic_error("the release does not decrypt its lone blob");
+  if (!envelope.Decrypt(idx, r.sk, ds)) {
+    throw std::logic_error("the release does not decrypt its lone envelope");
   }
   const auto* data = reinterpret_cast<const uint8_t*>(ds.data());
   if (Bytes(data, data + ds.size()) != r.plaintext) {
-    throw std::logic_error("the release decrypts its lone blob to other bytes");
+    throw std::logic_error("the release decrypts its lone envelope to other bytes");
   }
 }
 
@@ -155,7 +156,7 @@ void CheckDecrypts(
  * under the basic encoding, which the primitives must reproduce; under the
  * legacy one the primitives encrypt.
  *
- * @return The set's row, or throws unless every blob decrypts back.
+ * @return The set's row, or throws unless every ciphertext decrypts back.
  */
 Json EncryptedRow(
   const CBLSSecretKey& eph_sk,
@@ -186,7 +187,7 @@ Json EncryptedRow(
     } else if (!multi.Encrypt(i, pk, r.plaintext)) {
       throw std::runtime_error("the release refuses to encrypt");
     } else if (multi.blobs[i] != sealed) {
-      throw std::logic_error("the primitives do not give the release's blob");
+      throw std::logic_error("the primitives do not give the release's ciphertext");
     }
     Json& item = list.Push(Json::Object());
     item.Set("sk", Json::Str(WrapperHex(r.sk, /*legacy=*/false)));
@@ -214,15 +215,15 @@ int WriteCorpus()
     const auto iv_seed = uint256(seed);
     Json& arm = root.Set(scheme.name, Json::Object());
 
-    Json& blobs = arm.Set("blob", Json::List());
-    for (size_t len : kBlobLens) {
-      CBLSIESEncryptedBlob blob;
-      blob.ephemeralPubKey = eph_pk;
-      blob.ivSeed = iv_seed;
-      blob.data = Fill(kBlobByte, len);
-      Json& row = blobs.Push(Json::Object());
-      row.Set("data_len", Json::Int(len));
-      row.Set("image", Json::Str(Image(blob)));
+    Json& envelopes = arm.Set("envelope", Json::List());
+    for (size_t len : kCiphertextLens) {
+      CBLSIESEncryptedBlob envelope;
+      envelope.ephemeralPubKey = eph_pk;
+      envelope.ivSeed = iv_seed;
+      envelope.data = Fill(kCiphertextByte, len);
+      Json& row = envelopes.Push(Json::Object());
+      row.Set("ct_len", Json::Int(len));
+      row.Set("image", Json::Str(Image(envelope)));
     }
 
     Json& multis = arm.Set("multi", Json::List());
@@ -231,7 +232,7 @@ int WriteCorpus()
       multi.ephemeralPubKey = eph_pk;
       multi.ivSeed = iv_seed;
       Json& row = multis.Push(Json::Object());
-      Json& list = row.Set("blob_lens", Json::List());
+      Json& list = row.Set("ct_lens", Json::List());
       list.inline_list = true;
       uint8_t byte = kRecipientByte;
       for (size_t len : lens) {

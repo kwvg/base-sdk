@@ -12,7 +12,7 @@
         "shared": "93033f1b14f964edc629de1508d4d5709bacefc6a9856cdc47aee4bb76ae825225442857cc158d8b3c49e898bb55d600"
       }
     ],
-    "ies": {
+    "envelope": {
       "eph_sk": "2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a",
       "eph_pk": "0193db75369ee1f1b3d8828adbc05c0dc6bd38ef5dab2528174eace2140da80cd8f253ce43748a53b316fdc263234af4",
       "iv_seed": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
@@ -57,7 +57,7 @@
         "shared": "b3033f1b14f964edc629de1508d4d5709bacefc6a9856cdc47aee4bb76ae825225442857cc158d8b3c49e898bb55d600"
       }
     ],
-    "ies": {
+    "envelope": {
       "eph_sk": "2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a",
       "eph_pk": "8193db75369ee1f1b3d8828adbc05c0dc6bd38ef5dab2528174eace2140da80cd8f253ce43748a53b316fdc263234af4",
       "iv_seed": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",

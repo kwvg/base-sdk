@@ -4,7 +4,7 @@
 // See the accompanying file LICENSE or https://opensource.org/license/MIT
 //
 
-//! Byte bags for BLS-IES encrypted blobs.
+//! Byte bags for ephemeral-static AES-256-CBC envelopes over BLS12-381.
 
 #[cfg(feature = "codec")]
 use crate::bls::BlsError;
@@ -28,23 +28,23 @@ use hex_conservative::DisplayHex;
 
 use core::fmt;
 
-/// Byte length of the seed a BLS-IES message derives its IVs from.
+/// Byte length of the seed an encrypted message derives its IVs from.
 pub const IV_SEED_LEN: usize = 32;
 
 /// Largest recipient count (and index), an IV is derived for.
-pub const MAX_IES_RECIPIENTS: usize = 2048;
+pub const MAX_MULTI_RECIPIENTS: usize = 2048;
 
-/// A BLS-IES encrypted blob under an ephemeral key.
+/// An envelope of AES-256-CBC ciphertext under an ephemeral key.
 #[derive(Clone, Eq, Hash, PartialEq)]
 #[cfg_attr(feature = "codec", derive(TypeId))]
-pub struct BlsIesBlobBytes {
+pub struct BlsEsEnvelopeBytes {
   ephemeral_pk: BlsPkBytes,
   iv_seed: [u8; IV_SEED_LEN],
-  data: Vec<u8>,
+  ciphertext: Vec<u8>,
 }
 
 #[cfg(feature = "codec")]
-impl BaseCodec for BlsIesBlobBytes {
+impl BaseCodec for BlsEsEnvelopeBytes {
   fn decode(data: &mut &[u8]) -> Result<Self, DecodeError> {
     let ephemeral_pk = BlsPkBytes::decode(data)?;
     let iv_seed = <[u8; IV_SEED_LEN]>::decode(data)?;
@@ -52,30 +52,30 @@ impl BaseCodec for BlsIesBlobBytes {
     Ok(Self {
       ephemeral_pk,
       iv_seed,
-      data: read_bytes(data, len)?.to_vec(),
+      ciphertext: read_bytes(data, len)?.to_vec(),
     })
   }
 
   fn encode(&self, buf: &mut impl EncodeBuf) {
     self.ephemeral_pk.encode(buf);
     self.iv_seed.encode(buf);
-    CompactSize::from(self.data.len()).encode(buf);
-    buf.extend_from_slice(&self.data); // nosemgrep: codec-no-raw-extend
+    CompactSize::from(self.ciphertext.len()).encode(buf);
+    buf.extend_from_slice(&self.ciphertext); // nosemgrep: codec-no-raw-extend
   }
 }
 
 #[cfg(feature = "codec")]
-impl_type!(BlsIesBlobBytes);
+impl_type!(BlsEsEnvelopeBytes);
 
 #[cfg(feature = "codec")]
-impl Checkable for BlsIesBlobBytes {
+impl Checkable for BlsEsEnvelopeBytes {
   type Error = BlsError;
 
   fn check(&self) -> Option<BlsError> {
     if self.ephemeral_pk.is_null() {
       return Some(BlsError::InvalidPublicKey);
     }
-    if self.data.is_empty() {
+    if self.ciphertext.is_empty() {
       return Some(BlsError::InvalidCiphertextLength);
     }
     if self.iv_seed.iter().all(|&b| b == 0) {
@@ -86,7 +86,7 @@ impl Checkable for BlsIesBlobBytes {
 }
 
 #[cfg(feature = "codec")]
-impl Hashable for BlsIesBlobBytes {
+impl Hashable for BlsEsEnvelopeBytes {
   type Hash = Hash256;
 
   fn hash(&self) -> Self::Hash {
@@ -94,19 +94,19 @@ impl Hashable for BlsIesBlobBytes {
   }
 }
 
-impl BlsIesBlobBytes {
+impl BlsEsEnvelopeBytes {
   /// Constructs from raw components.
-  pub fn new(ephemeral_pk: BlsPkBytes, iv_seed: [u8; IV_SEED_LEN], data: Vec<u8>) -> Self {
+  pub fn new(ephemeral_pk: BlsPkBytes, iv_seed: [u8; IV_SEED_LEN], ciphertext: Vec<u8>) -> Self {
     Self {
       ephemeral_pk,
       iv_seed,
-      data,
+      ciphertext,
     }
   }
 
   /// Borrows the ciphertext.
-  pub fn data(&self) -> &[u8] {
-    &self.data
+  pub fn ciphertext(&self) -> &[u8] {
+    &self.ciphertext
   }
 
   /// The ephemeral public key the sender encrypted under.
@@ -121,7 +121,7 @@ impl BlsIesBlobBytes {
 }
 
 #[cfg(feature = "codec")]
-impl BlsIesBlobBytes {
+impl BlsEsEnvelopeBytes {
   /// The full wire image.
   pub fn to_bytes(&self) -> Vec<u8> {
     let mut buf = Vec::new();
@@ -130,12 +130,12 @@ impl BlsIesBlobBytes {
   }
 }
 
-impl fmt::Debug for BlsIesBlobBytes {
+impl fmt::Debug for BlsEsEnvelopeBytes {
   fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-    f.debug_struct("BlsIesBlobBytes")
+    f.debug_struct("BlsEsEnvelopeBytes")
       .field("ephemeral_pk", &self.ephemeral_pk)
       .field("iv_seed", &self.iv_seed.as_hex())
-      .field("data_len", &self.data.len())
+      .field("ciphertext_len", &self.ciphertext.len())
       .finish()
   }
 }
@@ -143,50 +143,50 @@ impl fmt::Debug for BlsIesBlobBytes {
 /// One ciphertext per recipient under an ephemeral key.
 #[derive(Clone, Eq, Hash, PartialEq)]
 #[cfg_attr(feature = "codec", derive(TypeId))]
-pub struct BlsIesMultiBytes {
+pub struct BlsEsMultiEnvelopeBytes {
   ephemeral_pk: BlsPkBytes,
   iv_seed: [u8; IV_SEED_LEN],
-  blobs: Vec<Vec<u8>>,
+  ciphertexts: Vec<Vec<u8>>,
 }
 
 #[cfg(feature = "codec")]
-impl BaseCodec for BlsIesMultiBytes {
+impl BaseCodec for BlsEsMultiEnvelopeBytes {
   fn decode(data: &mut &[u8]) -> Result<Self, DecodeError> {
     let ephemeral_pk = BlsPkBytes::decode(data)?;
     let iv_seed = <[u8; IV_SEED_LEN]>::decode(data)?;
 
     // Each element is a `Vec` far wider than the length prefix that admitted it
     // so capacity is grown against content, not reserved.
-    let count = CompactSize::decode_len(data, MAX_IES_RECIPIENTS)?;
-    let mut blobs = Vec::new();
+    let count = CompactSize::decode_len(data, MAX_MULTI_RECIPIENTS)?;
+    let mut ciphertexts = Vec::new();
     for _ in 0..count {
       let len = CompactSize::decode_len(data, MAX_SER_SIZE)?;
-      blobs.push(read_bytes(data, len)?.to_vec());
+      ciphertexts.push(read_bytes(data, len)?.to_vec());
     }
 
     Ok(Self {
       ephemeral_pk,
       iv_seed,
-      blobs,
+      ciphertexts,
     })
   }
 
   fn encode(&self, buf: &mut impl EncodeBuf) {
     self.ephemeral_pk.encode(buf);
     self.iv_seed.encode(buf);
-    CompactSize::from(self.blobs.len()).encode(buf);
-    for blob in &self.blobs {
-      CompactSize::from(blob.len()).encode(buf);
-      buf.extend_from_slice(blob); // nosemgrep: codec-no-raw-extend
+    CompactSize::from(self.ciphertexts.len()).encode(buf);
+    for envelope in &self.ciphertexts {
+      CompactSize::from(envelope.len()).encode(buf);
+      buf.extend_from_slice(envelope); // nosemgrep: codec-no-raw-extend
     }
   }
 }
 
 #[cfg(feature = "codec")]
-impl_type!(BlsIesMultiBytes);
+impl_type!(BlsEsMultiEnvelopeBytes);
 
 #[cfg(feature = "codec")]
-impl Hashable for BlsIesMultiBytes {
+impl Hashable for BlsEsMultiEnvelopeBytes {
   type Hash = Hash256;
 
   fn hash(&self) -> Self::Hash {
@@ -194,19 +194,19 @@ impl Hashable for BlsIesMultiBytes {
   }
 }
 
-impl BlsIesMultiBytes {
+impl BlsEsMultiEnvelopeBytes {
   /// Constructs from raw components.
-  pub fn new(ephemeral_pk: BlsPkBytes, iv_seed: [u8; IV_SEED_LEN], blobs: Vec<Vec<u8>>) -> Self {
+  pub fn new(ephemeral_pk: BlsPkBytes, iv_seed: [u8; IV_SEED_LEN], ciphertexts: Vec<Vec<u8>>) -> Self {
     Self {
       ephemeral_pk,
       iv_seed,
-      blobs,
+      ciphertexts,
     }
   }
 
   /// Borrows the per-recipient ciphertexts.
-  pub fn blobs(&self) -> &[Vec<u8>] {
-    &self.blobs
+  pub fn ciphertexts(&self) -> &[Vec<u8>] {
+    &self.ciphertexts
   }
 
   /// The ephemeral public key the sender encrypted under.
@@ -221,7 +221,7 @@ impl BlsIesMultiBytes {
 }
 
 #[cfg(feature = "codec")]
-impl BlsIesMultiBytes {
+impl BlsEsMultiEnvelopeBytes {
   /// The full wire image.
   pub fn to_bytes(&self) -> Vec<u8> {
     let mut buf = Vec::new();
@@ -230,12 +230,12 @@ impl BlsIesMultiBytes {
   }
 }
 
-impl fmt::Debug for BlsIesMultiBytes {
+impl fmt::Debug for BlsEsMultiEnvelopeBytes {
   fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-    f.debug_struct("BlsIesMultiBytes")
+    f.debug_struct("BlsEsMultiEnvelopeBytes")
       .field("ephemeral_pk", &self.ephemeral_pk)
       .field("iv_seed", &self.iv_seed.as_hex())
-      .field("blob_count", &self.blobs.len())
+      .field("ciphertext_count", &self.ciphertexts.len())
       .finish()
   }
 }
@@ -261,25 +261,25 @@ cfg_if! {
           Ok(value)
         }
 
-        impl ::serde::Serialize for BlsIesBlobBytes {
+        impl ::serde::Serialize for BlsEsEnvelopeBytes {
           fn serialize<T: Serializer>(&self, serializer: T) -> Result<T::Ok, T::Error> {
             serde_hex::serialize(&self.to_bytes(), serializer)
           }
         }
 
-        impl<'de> ::serde::Deserialize<'de> for BlsIesBlobBytes {
+        impl<'de> ::serde::Deserialize<'de> for BlsEsEnvelopeBytes {
           fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
             from_image(deserializer)
           }
         }
 
-        impl ::serde::Serialize for BlsIesMultiBytes {
+        impl ::serde::Serialize for BlsEsMultiEnvelopeBytes {
           fn serialize<T: Serializer>(&self, serializer: T) -> Result<T::Ok, T::Error> {
             serde_hex::serialize(&self.to_bytes(), serializer)
           }
         }
 
-        impl<'de> ::serde::Deserialize<'de> for BlsIesMultiBytes {
+        impl<'de> ::serde::Deserialize<'de> for BlsEsMultiEnvelopeBytes {
           fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
             from_image(deserializer)
           }
@@ -296,17 +296,17 @@ mod tests {
 
   use rstest::rstest;
 
-  fn blob(data: Vec<u8>) -> BlsIesBlobBytes {
-    BlsIesBlobBytes::new(BlsPkBytes::from_bytes([0xab; 48]), [0xcd; IV_SEED_LEN], data)
+  fn envelope(ciphertext: Vec<u8>) -> BlsEsEnvelopeBytes {
+    BlsEsEnvelopeBytes::new(BlsPkBytes::from_bytes([0xab; 48]), [0xcd; IV_SEED_LEN], ciphertext)
   }
 
-  fn multi(blobs: Vec<Vec<u8>>) -> BlsIesMultiBytes {
-    BlsIesMultiBytes::new(BlsPkBytes::from_bytes([0xab; 48]), [0xcd; IV_SEED_LEN], blobs)
+  fn multi(ciphertexts: Vec<Vec<u8>>) -> BlsEsMultiEnvelopeBytes {
+    BlsEsMultiEnvelopeBytes::new(BlsPkBytes::from_bytes([0xab; 48]), [0xcd; IV_SEED_LEN], ciphertexts)
   }
 
   #[rstest]
   fn layout_matches_reference() {
-    let encoded = blob(vec![0x11; 3]).to_bytes();
+    let encoded = envelope(vec![0x11; 3]).to_bytes();
 
     assert_eq!(encoded[..48], [0xab; 48]);
     assert_eq!(encoded[48..80], [0xcd; 32]);
@@ -314,7 +314,7 @@ mod tests {
     assert_eq!(encoded.len(), 84);
 
     let encoded = multi(vec![vec![0x11; 2], vec![0x22; 1]]).to_bytes();
-    assert_eq!(encoded[80], 2, "blob count precedes the blobs");
+    assert_eq!(encoded[80], 2, "envelope count precedes the ciphertexts");
     assert_eq!(encoded[81], 2);
     assert_eq!(encoded[84], 1);
     assert_eq!(encoded.len(), 86);
@@ -323,28 +323,28 @@ mod tests {
   #[rstest]
   #[case::empty(vec![])]
   #[case::one_block(vec![0x11; 16])]
-  fn blob_codec_roundtrips(#[case] data: Vec<u8>) {
-    let bag = blob(data);
+  fn envelope_codec_roundtrips(#[case] ciphertext: Vec<u8>) {
+    let bag = envelope(ciphertext);
     let encoded = bag.to_bytes();
-    assert_eq!(BlsIesBlobBytes::decode(&mut encoded.as_slice()).unwrap(), bag);
+    assert_eq!(BlsEsEnvelopeBytes::decode(&mut encoded.as_slice()).unwrap(), bag);
   }
 
   #[rstest]
   #[case::none(vec![])]
   #[case::mixed_lengths(vec![vec![0x11; 16], vec![], vec![0x22; 32]])]
-  fn multi_codec_roundtrips(#[case] blobs: Vec<Vec<u8>>) {
-    let bag = multi(blobs);
+  fn multi_codec_roundtrips(#[case] ciphertexts: Vec<Vec<u8>>) {
+    let bag = multi(ciphertexts);
     let encoded = bag.to_bytes();
-    assert_eq!(BlsIesMultiBytes::decode(&mut encoded.as_slice()).unwrap(), bag);
+    assert_eq!(BlsEsMultiEnvelopeBytes::decode(&mut encoded.as_slice()).unwrap(), bag);
   }
 
   #[rstest]
   fn decode_leaves_trailing_input_for_the_next_reader() {
-    let bag = blob(vec![0x11; 16]);
+    let bag = envelope(vec![0x11; 16]);
     let image: Vec<u8> = bag.to_bytes().into_iter().chain([0xff; 4]).collect();
 
     let mut cursor = image.as_slice();
-    assert_eq!(BlsIesBlobBytes::decode(&mut cursor).unwrap(), bag);
+    assert_eq!(BlsEsEnvelopeBytes::decode(&mut cursor).unwrap(), bag);
     assert_eq!(cursor, [0xff; 4], "the suffix is the caller's to read");
   }
 
@@ -352,20 +352,20 @@ mod tests {
   /// allocate for it.
   #[rstest]
   fn decode_rejects_overlong_lengths() {
-    let mut encoded = blob(vec![0x11; 3]).to_bytes();
+    let mut encoded = envelope(vec![0x11; 3]).to_bytes();
     encoded[80] = 0xfe;
-    assert!(BlsIesBlobBytes::decode(&mut encoded.as_slice()).is_err());
+    assert!(BlsEsEnvelopeBytes::decode(&mut encoded.as_slice()).is_err());
 
     let mut encoded = multi(vec![vec![0x11; 3]]).to_bytes();
     encoded[80] = 0xfe;
-    assert!(BlsIesMultiBytes::decode(&mut encoded.as_slice()).is_err());
+    assert!(BlsEsMultiEnvelopeBytes::decode(&mut encoded.as_slice()).is_err());
   }
 
   /// Null key, empty ciphertext, null seed, and nothing besides.
   ///
   /// A fault the reference does not name is not ours to add, which is also
   /// why the multi-recipient bag has no `Checkable` at all. A misaligned
-  /// blob clears the gate and is left to fail at the cipher.
+  /// envelope clears the gate and is left to fail at the cipher.
   #[rstest]
   #[case::whole_block([0xab; 48], [0xcd; IV_SEED_LEN], vec![0x11; 16], None)]
   #[case::misaligned([0xab; 48], [0xcd; IV_SEED_LEN], vec![0x11; 17], None)]
@@ -375,10 +375,10 @@ mod tests {
   fn check_validates_each_field(
     #[case] ephemeral_pk: [u8; 48],
     #[case] iv_seed: [u8; IV_SEED_LEN],
-    #[case] data: Vec<u8>,
+    #[case] ciphertext: Vec<u8>,
     #[case] fault: Option<BlsError>,
   ) {
-    let bag = BlsIesBlobBytes::new(BlsPkBytes::from_bytes(ephemeral_pk), iv_seed, data);
+    let bag = BlsEsEnvelopeBytes::new(BlsPkBytes::from_bytes(ephemeral_pk), iv_seed, ciphertext);
     assert_eq!(bag.check(), fault);
   }
 
@@ -391,14 +391,14 @@ mod tests {
       use serde::Deserialize;
 
       #[derive(Deserialize)]
-      struct BlobVec {
-        data_len: usize,
+      struct EnvelopeVec {
+        ct_len: usize,
         image: String,
       }
 
       #[derive(Deserialize)]
       struct MultiVec {
-        blob_lens: Vec<usize>,
+        ct_lens: Vec<usize>,
         image: String,
       }
 
@@ -418,23 +418,23 @@ mod tests {
         let corpus = Corpus::open(env!("CARGO_MANIFEST_DIR"), "bls_ies").scope(scheme);
         let eph_pk = BlsSecretKey::<S>::from_ikm(&RSEED[1]).unwrap().public_key().to_bytes();
 
-        for v in corpus.vectors::<BlobVec>("blob") {
+        for v in corpus.vectors::<EnvelopeVec>("envelope") {
           let image = vec_from_hex(&v.image);
-          let bag = BlsIesBlobBytes::decode(&mut image.as_slice()).unwrap();
+          let bag = BlsEsEnvelopeBytes::decode(&mut image.as_slice()).unwrap();
 
           assert_eq!(bag.ephemeral_pk().as_bytes(), &eph_pk);
           assert_eq!(bag.iv_seed(), &RSEED[1]);
-          assert_eq!(bag.data().len(), v.data_len);
+          assert_eq!(bag.ciphertext().len(), v.ct_len);
           assert_eq!(bag.to_bytes(), image);
         }
 
         for v in corpus.vectors::<MultiVec>("multi") {
           let image = vec_from_hex(&v.image);
-          let bag = BlsIesMultiBytes::decode(&mut image.as_slice()).unwrap();
+          let bag = BlsEsMultiEnvelopeBytes::decode(&mut image.as_slice()).unwrap();
 
           assert_eq!(bag.ephemeral_pk().as_bytes(), &eph_pk);
           assert_eq!(bag.iv_seed(), &RSEED[1]);
-          assert_eq!(bag.blobs().iter().map(Vec::len).collect::<Vec<_>>(), v.blob_lens);
+          assert_eq!(bag.ciphertexts().iter().map(Vec::len).collect::<Vec<_>>(), v.ct_lens);
           assert_eq!(bag.to_bytes(), image);
         }
       }
@@ -446,15 +446,15 @@ mod tests {
         assertion(scheme);
       }
 
-      /// Each list of encrypted sets keys its blobs with the leading 32 bytes
-      /// of the shared point's encoding under `T`, the basic one in
+      /// Each list of encrypted sets keys its ciphertexts with the leading
+      /// 32 bytes of the shared point's encoding under `T`, the basic one in
       /// `encrypted_basic` and the legacy one in `encrypted_legacy`. Through
-      /// `T`, every blob decrypts to its plaintext and a set the crate can
-      /// encrypt comes out as the same image; through the other encoding `O`,
-      /// a blob decrypts to other bytes.
+      /// `T`, every ciphertext decrypts to its plaintext and a set the crate
+      /// can encrypt comes out as the same image; through the other encoding
+      /// `O`, a ciphertext decrypts to other bytes.
       ///
-      /// The corpus records an empty blob for an empty plaintext, which the
-      /// crate neither writes nor decrypts.
+      /// The corpus records an empty ciphertext for an empty plaintext, which
+      /// the crate neither writes nor decrypts.
       fn assert_encrypted_vectors<S: BlsScheme, T: BlsScheme, O: BlsScheme>(scheme: &str, list: &str) {
         let corpus = Corpus::open(env!("CARGO_MANIFEST_DIR"), "bls_ies").scope(scheme);
         let eph_sk = BlsSecretKey::<S>::from_ikm(&RSEED[1]).unwrap();
@@ -462,31 +462,31 @@ mod tests {
 
         for v in corpus.vectors::<EncryptedVec>(list) {
           let image = vec_from_hex(&v.image);
-          let multi = BlsIesMultiBytes::decode(&mut image.as_slice()).unwrap().to::<S>().unwrap();
+          let multi = BlsEsMultiEnvelopeBytes::decode(&mut image.as_slice()).unwrap().to::<S>().unwrap();
           let sks: Vec<BlsSecretKey<S>> =
             v.recipients.iter().map(|r| BlsSecretKey::from_bytes(&arr_from_hex(&r.sk)).unwrap()).collect();
           let plaintexts: Vec<Vec<u8>> = v.recipients.iter().map(|r| vec_from_hex(&r.plaintext)).collect();
-          assert_eq!(multi.blobs().len(), sks.len());
+          assert_eq!(multi.ciphertexts().len(), sks.len());
 
           for (i, (sk, plaintext)) in sks.iter().zip(&plaintexts).enumerate() {
-            let blob = multi.to_blob(i).unwrap();
+            let envelope = multi.to_envelope(i).unwrap();
             if plaintext.is_empty() {
               empty += 1;
-              assert!(blob.data().is_empty());
+              assert!(envelope.ciphertext().is_empty());
               assert_eq!(
                 sk.decrypt_multi_es_aes256cbc_unauth_rawdh_as::<T>(&multi, i).unwrap_err(),
                 BlsError::InvalidCiphertextLength
               );
               assert_eq!(
-                sk.decrypt_es_aes256cbc_unauth_rawdh_as::<T>(&blob, i).unwrap_err(),
+                sk.decrypt_es_aes256cbc_unauth_rawdh_as::<T>(&envelope, i).unwrap_err(),
                 BlsError::InvalidCiphertextLength
               );
             } else {
               decrypted += 1;
               assert_eq!(*sk.decrypt_multi_es_aes256cbc_unauth_rawdh_as::<T>(&multi, i).unwrap(), *plaintext);
-              assert_eq!(*sk.decrypt_es_aes256cbc_unauth_rawdh_as::<T>(&blob, i).unwrap(), *plaintext);
+              assert_eq!(*sk.decrypt_es_aes256cbc_unauth_rawdh_as::<T>(&envelope, i).unwrap(), *plaintext);
               assert_ne!(*sk.decrypt_multi_es_aes256cbc_unauth_rawdh_as::<O>(&multi, i).unwrap(), *plaintext);
-              assert_ne!(*sk.decrypt_es_aes256cbc_unauth_rawdh_as::<O>(&blob, i).unwrap(), *plaintext);
+              assert_ne!(*sk.decrypt_es_aes256cbc_unauth_rawdh_as::<O>(&envelope, i).unwrap(), *plaintext);
             }
           }
 
@@ -498,14 +498,14 @@ mod tests {
           if plaintexts.iter().all(|p| !p.is_empty()) {
             reproduced += 1;
             let ours = ours.unwrap();
-            let blob = pks[0].encrypt_es_aes256cbc_unauth_rawdh_with::<T>(&eph_sk, &RSEED[1], &plaintexts[0]).unwrap();
-            assert_eq!(Some(blob), ours.to_blob(0));
-            assert_eq!(BlsIesMultiBytes::from(&ours).to_bytes(), image);
+            let envelope = pks[0].encrypt_es_aes256cbc_unauth_rawdh_with::<T>(&eph_sk, &RSEED[1], &plaintexts[0]).unwrap();
+            assert_eq!(Some(envelope), ours.to_envelope(0));
+            assert_eq!(BlsEsMultiEnvelopeBytes::from(&ours).to_bytes(), image);
           } else {
             assert_eq!(ours.unwrap_err(), BlsError::InvalidPlaintextLength);
           }
         }
-        assert_eq!((decrypted, empty, reproduced), (4, 1, 1), "every recorded blob is read");
+        assert_eq!((decrypted, empty, reproduced), (4, 1, 1), "every recorded envelope is read");
       }
 
       #[rstest]
@@ -513,7 +513,7 @@ mod tests {
       #[case::chia_as_chia(assert_encrypted_vectors::<BlsScChia, BlsScChia, BlsScIetf>, "chia", "encrypted_legacy")]
       #[case::ietf_as_ietf(assert_encrypted_vectors::<BlsScIetf, BlsScIetf, BlsScChia>, "ietf", "encrypted_basic")]
       #[case::ietf_as_chia(assert_encrypted_vectors::<BlsScIetf, BlsScChia, BlsScIetf>, "ietf", "encrypted_legacy")]
-      fn encrypted_blobs_match_the_reference(
+      fn encrypted_envelopes_match_the_reference(
         #[case] assertion: fn(&str, &str),
         #[case] scheme: &str,
         #[case] list: &str,
@@ -529,7 +529,7 @@ mod tests {
 
       #[rstest]
       fn serde_roundtrips() {
-        assert_json_rt(&blob(vec![0x11; 16]));
+        assert_json_rt(&envelope(vec![0x11; 16]));
         assert_json_rt(&multi(vec![vec![0x11; 16], vec![0x22; 16]]));
       }
 
@@ -549,13 +549,13 @@ mod tests {
           padded
         }
 
-        let image = blob(vec![0x11; 16]).to_bytes();
-        assert!(!json_rejects::<BlsIesBlobBytes>(&quoted(&image)));
-        assert!(json_rejects::<BlsIesBlobBytes>(&quoted(&with_suffix(&image))));
+        let image = envelope(vec![0x11; 16]).to_bytes();
+        assert!(!json_rejects::<BlsEsEnvelopeBytes>(&quoted(&image)));
+        assert!(json_rejects::<BlsEsEnvelopeBytes>(&quoted(&with_suffix(&image))));
 
         let image = multi(vec![vec![0x11; 16]]).to_bytes();
-        assert!(!json_rejects::<BlsIesMultiBytes>(&quoted(&image)));
-        assert!(json_rejects::<BlsIesMultiBytes>(&quoted(&with_suffix(&image))));
+        assert!(!json_rejects::<BlsEsMultiEnvelopeBytes>(&quoted(&image)));
+        assert!(json_rejects::<BlsEsMultiEnvelopeBytes>(&quoted(&with_suffix(&image))));
       }
     }
   }

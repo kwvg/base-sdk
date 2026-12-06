@@ -13,7 +13,7 @@ use dash_num::Hash256;
 use dash_types::{make_bytes, make_sbytes, Hashable, Numeric};
 
 /// Raw shared secret length (G1 compressed).
-pub const BLS_DH_LEN: usize = 48;
+pub const BLS_SHARED_LEN: usize = 48;
 
 /// Raw BLS public key length (G1 compressed).
 pub const BLS_PK_LEN: usize = 48;
@@ -26,7 +26,7 @@ pub const BLS_SK_LEN: usize = 32;
 
 make_sbytes! {
   /// A Diffie-Hellman shared key, `sk * peer_pk`.
-  BlsDhBytes, BLS_DH_LEN, nocodec
+  BlsShared, BLS_SHARED_LEN, nocodec
 }
 
 make_bytes! {
