@@ -218,6 +218,15 @@ def main() -> int:
     for cr in commits:
       git_out(wt_dir, "checkout", "--quiet", "--force", cr.hash)
       git_out(wt_dir, "clean", "-fdx")
+      git_out(
+        wt_dir,
+        "submodule",
+        "update",
+        "--init",
+        "--recursive",
+        "--depth=1",
+        "--quiet",
+      )
       print(f"--- {cr.hash[:8]} {cr.subject} ---")
       child = subprocess.Popen(  # noqa: S603
         args.exec_cmd,

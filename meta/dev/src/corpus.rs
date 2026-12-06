@@ -62,6 +62,18 @@ pub(crate) struct CorpusEntry<T> {
   pub details: T,
 }
 
+/// Result a Wycheproof test case expects.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum WycheExpected {
+  /// The operation succeeds with the given output.
+  Valid,
+  /// The operation fails.
+  Invalid,
+  /// Either outcome conforms; a success yields the given output.
+  Acceptable,
+}
+
 /// A parsed corpus file, opened once and queried by section.
 ///
 /// Serves both operation KATs via [`Corpus::vectors`] (array sections) and
@@ -79,7 +91,9 @@ impl Corpus {
   ///
   /// Panics if the text is not valid JSON5.
   pub(crate) fn parse(name: &str, text: &str) -> Self {
-    let root = json5::from_str(text).unwrap_or_else(|e| panic!("{name}: parse: {e}"));
+    let root = serde_json::from_str(text)
+      .or_else(|_| json5::from_str(text))
+      .unwrap_or_else(|e| panic!("{name}: parse: {e}"));
     Self {
       name: name.into(),
       root,
@@ -161,6 +175,16 @@ impl Corpus {
       .get(section)
       .unwrap_or_else(|| panic!("{}: missing section '{section}'", self.name));
     serde_json::from_value(val.clone()).unwrap_or_else(|e| panic!("{}: section '{section}': {e}", self.name))
+  }
+
+  /// Returns the whole document as one typed value, for files whose root is
+  /// not an object of sections.
+  ///
+  /// # Panics
+  ///
+  /// Panics if the root does not deserialize as `T`.
+  pub fn root<T: DeserializeOwned>(&self) -> T {
+    serde_json::from_value(self.root.clone()).unwrap_or_else(|e| panic!("{}: root: {e}", self.name))
   }
 
   /// Returns a named array section as typed vectors: `{ section: [T, ...] }`.

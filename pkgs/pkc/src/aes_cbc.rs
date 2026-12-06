@@ -116,7 +116,27 @@ pub(crate) fn decrypt_pkcs7(
 mod tests {
   use super::*;
 
+  use dash_dev::{vec_from_hex, Corpus, WycheExpected};
   use rstest::rstest;
+  use serde::Deserialize;
+
+  #[derive(Deserialize)]
+  struct Group {
+    #[serde(rename = "keySize")]
+    key_size: usize,
+    tests: Vec<Case>,
+  }
+
+  #[derive(Deserialize)]
+  struct Case {
+    #[serde(rename = "tcId")]
+    tc_id: u32,
+    key: String,
+    iv: String,
+    msg: String,
+    ct: String,
+    result: WycheExpected,
+  }
 
   fn key_and_iv() -> ([u8; AES_KEY_LEN], [u8; AES_BLOCK_LEN]) {
     let mut key = [0u8; AES_KEY_LEN];
@@ -156,6 +176,35 @@ mod tests {
     let input = vec![0x11u8; len];
     assert!(encrypt(&key, &iv, &input).is_none());
     assert!(decrypt(&key, &iv, &input).is_none());
+  }
+
+  /// Every AES-256 case. A valid case encrypts and decrypts, and an invalid
+  /// one carries padding that decryption refuses.
+  #[rstest]
+  #[cfg(feature = "ecdsa")]
+  fn wycheproof_pkcs7() {
+    let corpus = Corpus::open(env!("CARGO_MANIFEST_DIR"), "aes_cbc_pkcs5");
+    let mut seen = 0;
+    for group in corpus.vectors::<Group>("testGroups") {
+      if group.key_size != 8 * AES_KEY_LEN {
+        continue;
+      }
+      for case in group.tests {
+        let key = vec_from_hex(&case.key).try_into().unwrap();
+        let iv = vec_from_hex(&case.iv).try_into().unwrap();
+        let (msg, ct) = (vec_from_hex(&case.msg), vec_from_hex(&case.ct));
+        match decrypt_pkcs7(&key, &iv, &ct) {
+          Some(pt) => {
+            assert_ne!(case.result, WycheExpected::Invalid, "tcId {}", case.tc_id);
+            assert_eq!(*pt, msg, "tcId {}", case.tc_id);
+            assert_eq!(encrypt_pkcs7(&key, &iv, &msg), ct, "tcId {}", case.tc_id);
+          }
+          None => assert_ne!(case.result, WycheExpected::Valid, "tcId {}", case.tc_id),
+        }
+        seen += 1;
+      }
+    }
+    assert!(seen > 0);
   }
 
   #[rstest]

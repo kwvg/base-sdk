@@ -2,6 +2,7 @@ disable-default-queries: true
 paths-ignore:
   - .cache
   - pkgs/pkc/contrib/dash
+  - pkgs/pkc/contrib/wycheproof
   - public
   - target
 queries:

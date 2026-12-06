@@ -6,3 +6,7 @@
 	url = https://github.com/dashpay/dash
 	shallow = true
 	update = none
+[submodule "pkgs/pkc/contrib/wycheproof"]
+	path = pkgs/pkc/contrib/wycheproof
+	url = https://github.com/C2SP/wycheproof
+	shallow = true
