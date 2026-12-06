@@ -6,10 +6,12 @@
 
 //! ML-KEM-768 (FIPS 203) key encapsulation.
 
+mod capsule;
 mod decap_bytes;
 mod encap_bytes;
 mod error;
 
+pub use capsule::{MlKemCapsule, MlKemShared, MLKEM_CAPSULE_LEN, MLKEM_SHARED_LEN};
 pub use decap_bytes::{MlKemDkBytes, MLKEM_DK_LEN};
 pub use encap_bytes::{MlKemEkBytes, MLKEM_EK_LEN};
 pub use error::MlKemError;
