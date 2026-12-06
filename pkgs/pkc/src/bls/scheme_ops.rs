@@ -199,7 +199,7 @@ pub trait BlsScheme: BlsSchemeId + Sealed + Sized {
   ///
   /// The key is the leading 32 bytes of the shared point's serialization, so
   /// it depends on the layout the point is written in.
-  fn ies_key(shared: &BlsDhBytes) -> Zeroizing<[u8; AES_KEY_LEN]> {
+  fn rawdh_key(shared: &BlsDhBytes) -> Zeroizing<[u8; AES_KEY_LEN]> {
     let mut key = Zeroizing::new([0u8; AES_KEY_LEN]);
     key.copy_from_slice(&shared.as_bytes()[..AES_KEY_LEN]);
     key
@@ -213,7 +213,7 @@ pub trait BlsScheme: BlsSchemeId + Sealed + Sized {
   /// Returns `InvalidPlaintextLength` when the plaintext is empty or not a
   /// whole number of 16-byte blocks, or `InvalidPublicKey` when the shared
   /// secret cannot be derived.
-  fn ies_seal_as<T: BlsScheme>(
+  fn encrypt_es_aes256cbc_unauth_rawdh_as<T: BlsScheme>(
     eph_sk: &Self::InnerSk,
     recipient: &Self::InnerPk,
     iv: &[u8; AES_BLOCK_LEN],
@@ -222,7 +222,7 @@ pub trait BlsScheme: BlsSchemeId + Sealed + Sized {
     if plaintext.is_empty() {
       return Err(BlsError::InvalidPlaintextLength);
     }
-    let key = Self::ies_key(&Self::dh_bytes_as::<T>(eph_sk, recipient)?);
+    let key = Self::rawdh_key(&Self::dh_bytes_as::<T>(eph_sk, recipient)?);
     aes_cbc::encrypt(&key, iv, plaintext).ok_or(BlsError::InvalidPlaintextLength)
   }
 
@@ -235,7 +235,7 @@ pub trait BlsScheme: BlsSchemeId + Sealed + Sized {
   /// Returns `InvalidCiphertextLength` when the ciphertext is empty or not a
   /// whole number of 16-byte blocks, or `InvalidPublicKey` when the shared
   /// secret cannot be derived.
-  fn ies_open_as<T: BlsScheme>(
+  fn decrypt_es_aes256cbc_unauth_rawdh_as<T: BlsScheme>(
     sk: &Self::InnerSk,
     eph_pk: &Self::InnerPk,
     iv: &[u8; AES_BLOCK_LEN],
@@ -244,7 +244,7 @@ pub trait BlsScheme: BlsSchemeId + Sealed + Sized {
     if ciphertext.is_empty() {
       return Err(BlsError::InvalidCiphertextLength);
     }
-    let key = Self::ies_key(&Self::dh_bytes_as::<T>(sk, eph_pk)?);
+    let key = Self::rawdh_key(&Self::dh_bytes_as::<T>(sk, eph_pk)?);
     aes_cbc::decrypt(&key, iv, ciphertext).ok_or(BlsError::InvalidCiphertextLength)
   }
 

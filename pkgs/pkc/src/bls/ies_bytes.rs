@@ -474,27 +474,31 @@ mod tests {
               empty += 1;
               assert!(blob.data().is_empty());
               assert_eq!(
-                sk.ies_decrypt_multi_as::<T>(&multi, i).unwrap_err(),
+                sk.decrypt_multi_es_aes256cbc_unauth_rawdh_as::<T>(&multi, i).unwrap_err(),
                 BlsError::InvalidCiphertextLength
               );
-              assert_eq!(sk.ies_decrypt_as::<T>(&blob, i).unwrap_err(), BlsError::InvalidCiphertextLength);
+              assert_eq!(
+                sk.decrypt_es_aes256cbc_unauth_rawdh_as::<T>(&blob, i).unwrap_err(),
+                BlsError::InvalidCiphertextLength
+              );
             } else {
               decrypted += 1;
-              assert_eq!(*sk.ies_decrypt_multi_as::<T>(&multi, i).unwrap(), *plaintext);
-              assert_eq!(*sk.ies_decrypt_as::<T>(&blob, i).unwrap(), *plaintext);
-              assert_ne!(*sk.ies_decrypt_multi_as::<O>(&multi, i).unwrap(), *plaintext);
-              assert_ne!(*sk.ies_decrypt_as::<O>(&blob, i).unwrap(), *plaintext);
+              assert_eq!(*sk.decrypt_multi_es_aes256cbc_unauth_rawdh_as::<T>(&multi, i).unwrap(), *plaintext);
+              assert_eq!(*sk.decrypt_es_aes256cbc_unauth_rawdh_as::<T>(&blob, i).unwrap(), *plaintext);
+              assert_ne!(*sk.decrypt_multi_es_aes256cbc_unauth_rawdh_as::<O>(&multi, i).unwrap(), *plaintext);
+              assert_ne!(*sk.decrypt_es_aes256cbc_unauth_rawdh_as::<O>(&blob, i).unwrap(), *plaintext);
             }
           }
 
           let pks: Vec<BlsPublicKey<S>> = sks.iter().map(BlsSecretKey::public_key).collect();
           let pk_refs: Vec<&BlsPublicKey<S>> = pks.iter().collect();
           let pt_refs: Vec<&[u8]> = plaintexts.iter().map(Vec::as_slice).collect();
-          let ours = BlsPublicKey::ies_encrypt_multi_with::<T>(&eph_sk, &RSEED[1], &pk_refs, &pt_refs);
+          let ours =
+            BlsPublicKey::encrypt_multi_es_aes256cbc_unauth_rawdh_with::<T>(&eph_sk, &RSEED[1], &pk_refs, &pt_refs);
           if plaintexts.iter().all(|p| !p.is_empty()) {
             reproduced += 1;
             let ours = ours.unwrap();
-            let blob = pks[0].ies_encrypt_with::<T>(&eph_sk, &RSEED[1], &plaintexts[0]).unwrap();
+            let blob = pks[0].encrypt_es_aes256cbc_unauth_rawdh_with::<T>(&eph_sk, &RSEED[1], &plaintexts[0]).unwrap();
             assert_eq!(Some(blob), ours.to_blob(0));
             assert_eq!(BlsIesMultiBytes::from(&ours).to_bytes(), image);
           } else {

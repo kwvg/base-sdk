@@ -19,11 +19,11 @@ extensions:
       - ["Bls", "Signature", "secure_verify_aggregates_digest"]   # Verify w/ binding against rogue keys
       - ["Bls", "Signature", "secure_verify_aggregates_message"]  # Verify w/ binding against rogue keys
       # Integrated Encryption Scheme
-      - ["Bls", "SecretKey", "dh_exchange"]               # Derive shared secret
-      - ["Bls", "SecretKey", "ies_decrypt_as"]            # Decrypt blob
-      - ["Bls", "SecretKey", "ies_decrypt_multi_as"]      # Decrypt multi
-      - ["Bls", "PublicKey", "ies_encrypt_as"]            # Encrypt blob
-      - ["Bls", "PublicKey", "ies_encrypt_multi_as"]      # Encrypt multi
+      - ["Bls", "SecretKey", "dh_exchange"]                                   # Derive shared secret
+      - ["Bls", "SecretKey", "decrypt_es_aes256cbc_unauth_rawdh_as"]          # Decrypt
+      - ["Bls", "SecretKey", "decrypt_multi_es_aes256cbc_unauth_rawdh_as"]    # Decrypt multi
+      - ["Bls", "PublicKey", "encrypt_es_aes256cbc_unauth_rawdh_as"]          # Encrypt
+      - ["Bls", "PublicKey", "encrypt_multi_es_aes256cbc_unauth_rawdh_as"]    # Encrypt multi
       # Key derivation
       - ["Bls", "SecretKey", "from_ikm"]                  # Run key material through a KDF
       # Scheme transform
