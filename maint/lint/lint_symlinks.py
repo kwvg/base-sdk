@@ -15,7 +15,11 @@ All symbolic links must meet these criteria:
 - They must not dangle (i.e. point to non-existent resources)
 - They must not have a depth >1 (i.e. cannot point to another symlink)
 - They must not point to resources outside the repository (to prevent escapes)
-- They must not appear inside a publishable crate directory (`pkgs/`)
+- They must not appear inside a publishable crate directory (`pkgs/`), unless
+  under a path the crate's `Cargo.toml` excludes from packaging
+- A target inside a submodule counts as tracked, and must be checked out
+- A link into a submodule must be `export-ignore`, as source archives leave
+  submodules out, so the link dangles
 """
 
 from __future__ import annotations
@@ -24,6 +28,7 @@ import posixpath
 import shutil
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 _GIT = shutil.which("git") or "git"
@@ -31,6 +36,9 @@ _GIT = shutil.which("git") or "git"
 # Mode the index records for a symlink, and the two it records for a file.
 _MODE_LINK = "120000"
 _MODE_FILE = ("100644", "100755")
+
+# Mode the index records for a submodule.
+_MODE_GITLINK = "160000"
 
 
 def _git_out(cwd: Path, *args: str) -> str:
@@ -77,12 +85,54 @@ def _link_fault(
   if dest == ".." or dest.startswith("../"):
     return "target outside the repository"
   if dest not in modes:
-    return "target is not tracked"
+    module = _submodule_of(modes, dest)
+    if module is None:
+      return "target is not tracked"
+    if not (repo_root / dest).exists():
+      return f"target is missing on disk, is submodule {module} checked out?"
+    if (repo_root / dest).is_symlink():
+      return "target is itself a link"
+    return None
   if modes[dest] == _MODE_LINK:
     return "target is itself a link"
   if not (repo_root / dest).exists():
     return "target is missing on disk"
   return None
+
+
+def _submodule_of(modes: dict[str, str], dest: str) -> str | None:
+  """Return the submodule holding *dest*, or None when no submodule does."""
+  parent = posixpath.dirname(dest)
+  while parent:
+    if modes.get(parent) == _MODE_GITLINK:
+      return parent
+    parent = posixpath.dirname(parent)
+  return None
+
+
+def _export_ignored(repo_root: Path, path: str) -> bool:
+  """Return whether *path* is left out of source archives."""
+  out = _git_out(repo_root, "check-attr", "export-ignore", "--", path)
+  return out.strip().endswith(": set")
+
+
+def _packaged(repo_root: Path, path: str) -> bool:
+  """Return whether *path*, under `pkgs/`, lies in what its crate packages.
+
+  A path under an entry of the crate's `exclude` list stays out of the
+  package, so a link there never reaches a published crate.
+  """
+  parts = path.split("/")
+  if len(parts) < 3:
+    return True
+  manifest = repo_root / "pkgs" / parts[1] / "Cargo.toml"
+  try:
+    manifest_text = manifest.read_text(encoding="utf-8")
+    package = tomllib.loads(manifest_text).get("package", {})
+  except (OSError, tomllib.TOMLDecodeError):
+    return True
+  excluded = {entry.strip("/") for entry in package.get("exclude", [])}
+  return parts[2] not in excluded
 
 
 def _hard_link_fault(repo_root: Path, path: str) -> str | None:
@@ -109,11 +159,20 @@ def main() -> int:
       fault = _link_fault(repo_root, modes, path, target)
       if fault is not None:
         faults.append(f"{path} -> {target}: {fault}")
-      elif path.startswith("pkgs/"):
+      elif path.startswith("pkgs/") and _packaged(repo_root, path):
         faults.append(
           f"{path} -> {target}: symlink inside a publishable crate directory "
           "is prohibited",
         )
+      else:
+        base = posixpath.dirname(path)
+        dest = posixpath.normpath(posixpath.join(base, target))
+        module = _submodule_of(modes, dest)
+        if module is not None and not _export_ignored(repo_root, path):
+          faults.append(
+            f"{path} -> {target}: links into submodule {module} dangle in "
+            "source archives, mark it export-ignore in .gitattributes",
+          )
     elif mode in _MODE_FILE:
       fault = _hard_link_fault(repo_root, path)
       if fault is not None:
