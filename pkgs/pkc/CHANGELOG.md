@@ -7,6 +7,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `EcdsaSecretKey::dh_exchange`, emitting a `dh::EcdsaShared`, which holds the compressed shared point at
+  `dh::ECDSA_SHARED_LEN` length.
+- `EcdsaSecretKey::encrypt_ss_aes256cbc_pkcs7_unauth_sha256dh` and
+  `EcdsaSecretKey::decrypt_ss_aes256cbc_pkcs7_unauth_sha256dh`, the encryption scheme defined in DIP-0015 used by
+  DashPay for contact requests.
+- `EcdsaError::InvalidCiphertext`, for an envelope that is malformed or badly padded.
+
+### Changed
+
+- **The BLS-IES scheme has been moved to `dash_pkc::dh` and renamed to reflect its explicit construction.**
+  `dash_pkc::bls` no longer exports them.
+  - `BlsIesBlob`, `BlsIesMulti`, `BlsIesBlobBytes` and `BlsIesMultiBytes` are now `dh::BlsEsEnvelope`,
+    `dh::BlsEsMultiEnvelope`, `dh::BlsEsEnvelopeBytes` and `dh::BlsEsMultiEnvelopeBytes`.
+    Their `TypeId::TYPE_ID` values change with their names.
+  - Their `data` and `blobs` accessors are now `ciphertext` and `ciphertexts`, `to_blob` is now `to_envelope`.
+  - `MAX_IES_RECIPIENTS` is now `dh::BLS_MAX_MULTI_RECIPIENTS`, `IV_SEED_LEN` is now `dh::BLS_IV_SEED_LEN`.
+  - `BlsPublicKey::ies_encrypt_as` and `BlsPublicKey::ies_encrypt_multi_as` are now
+    `BlsPublicKey::encrypt_es_aes256cbc_unauth_rawdh_as` and `BlsPublicKey::encrypt_multi_es_aes256cbc_unauth_rawdh_as`.
+  - `BlsSecretKey::ies_decrypt_as` and `BlsSecretKey::ies_decrypt_multi_as` are now
+    `BlsSecretKey::decrypt_es_aes256cbc_unauth_rawdh_as` and `BlsSecretKey::decrypt_multi_es_aes256cbc_unauth_rawdh_as`.
+  - `BlsScheme::ies_seal_as`, `BlsScheme::ies_open_as` and `BlsScheme::ies_key` are now
+    `BlsScheme::encrypt_es_aes256cbc_unauth_rawdh_as`, `BlsScheme::decrypt_es_aes256cbc_unauth_rawdh_as` and
+    `BlsScheme::rawdh_key`.
+  - `BlsDhBytes` is now `dh::BlsShared`, `BLS_DH_LEN` is now `dh::BLS_SHARED_LEN`.
+- The `ecdsa` feature now depends on `aes` and `sha2`.
+
 ## [0.3.0-beta] - 2026-11-07
 
 ### Added
@@ -85,7 +113,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
   - Callers that relied on `serde`
     to enable `codec` must enable it explicitly.
-- Decoding `BlsIes{Blob,Multi}Bytes` (and by extension `BlsIes{Blob,Multi}`), enforces limits on lengths and counts.
+- Decoding `BlsIes{Blob,Multi}Bytes` (and by extension `BlsIes{Blob,Multi}`), enforces limits on lengths and counts.
   - A ciphertext length, blob count or blob length above `MAX_SER_SIZE` is rejected even when enough bytes remain.
   - A value past the remaining input is reported as `DecodeError::Eof`.
   - `BlsIesMultiBytes` rejects more than `MAX_IES_RECIPIENTS` ciphertexts.

@@ -18,7 +18,8 @@ consensus-stable types, including
   zeroization and constant-time comparison.
 * A bug-compatible implementation of the sunset BLS12-381 scheme used by the reference implementation (also known as
   "legacy" or Chia scheme) and the current active (i.e. "basic") scheme.
-* Shared DH secret derivation and encryption using BLS12-381's integrated encryption scheme.
+* Diffie-Hellman shared secrets over BLS12-381 and secp256k1, the legacy ephemeral-static AES-256-CBC encryption over
+  BLS12-381, and static-static AES-256-CBC encryption over secp256k1.
 * A consensus-compatible wrapper around secp256k1 with support for DER (en/de)coding, recoverable signatures and
   Bitcoin-derived compression semantics.
 * Scalar and point tweaks for BLS12-381 and secp256k1

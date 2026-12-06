@@ -5,21 +5,27 @@
 > be enabled to ensure expected behaviour, see [guidance](https://gitforwindows.org/symbolic-links.html) for more
 > information.
 
+The corpora in `pkgs/pkc/corpus` hold values a third party produced, either a reference implementation release or a
+published test suite.
+
+| Corpus | Generator | Dash Core | dashj | Wycheproof |
+| --- | --- | --- | --- | --- |
+| `aes_cbc_pkcs5.json5` | _Not applicable_ | | | ✅ |
+| `bls_aggregate.json5` | `gen_aggregate.cpp` | ✅ | | |
+| `bls_envelope.json5` | `gen_envelope.cpp` | ✅ | | |
+| `bls_hash.json5` | `gen_hash.cpp` | ✅ | | |
+| `bls_keygen.json5` | `gen_keygen.cpp` | ✅ | | |
+| `bls_llmq_100.json5` | `gen_llmq_100.cpp` | ✅ | | |
+| `bls_read.json5` | `gen_read.cpp` | ✅ | | |
+| `bls_secure_aggregate.json5` | `gen_secure_aggregate.cpp` | ✅ | | |
+| `bls_serialize.json5` | `gen_serialize.cpp` | ✅ | | |
+| `bls_sign.json5` | `gen_sign.cpp` | ✅ | | |
+| `bls_threshold.json5` | `gen_threshold.cpp` | ✅ | | |
+| `ecdh_secp256k1.json5` | _Not applicable_ | | | ✅ |
+| `ecdsa_envelope.json5` | _Not applicable_ | | ✅ | |
+
 The programs here write the BLS corpora from libraries used by the release implementation. Each program prints its
 corpus on stdout.
-
-| Corpus | Program |
-| --- | --- |
-| `bls_aggregate.json5` | `gen_aggregate.cpp` |
-| `bls_envelope.json5` | `gen_envelope.cpp` |
-| `bls_hash.json5` | `gen_hash.cpp` |
-| `bls_keygen.json5` | `gen_keygen.cpp` |
-| `bls_llmq_100.json5` | `gen_llmq_100.cpp` |
-| `bls_read.json5` | `gen_read.cpp` |
-| `bls_secure_aggregate.json5` | `gen_secure_aggregate.cpp` |
-| `bls_serialize.json5` | `gen_serialize.cpp` |
-| `bls_sign.json5` | `gen_sign.cpp` |
-| `bls_threshold.json5` | `gen_threshold.cpp` |
 
 `bls_llmq_100.json5`'s `member_pks` and `member_sig` values are fixed inputs derived from a LLMQ session conducted on
 regtest, which the program checks against the commitment hash it computes.
@@ -31,9 +37,13 @@ show.
 
 `bls_read.json5` records how the library reads key and signature bytes under each scheme, as `gen_read.cpp` describes.
 
-`bls_envelope.json5` records blobs keyed by each encoding of the shared point. The release's BLS-IES encryption keys
-each blob with the point's basic encoding, so `gen_envelope.cpp` builds the blobs keyed by its legacy encoding from the
-release's key exchange, serialization and AES, which reproduce the release's blobs under the basic encoding.
+`bls_envelope.json5` records envelopes keyed by each encoding of the shared point. The release's ephemeral-static
+encryption keys each envelope with the point's basic encoding, so `gen_envelope.cpp` builds the envelopes keyed by its
+legacy encoding from the release's key exchange, serialization and AES, which reproduce the release's envelopes under
+the basic encoding.
+
+The static-static vectors in `ecdsa_envelope.json5` come from dashj's `KeyCrypterECDHTest`. As it is embedded in source,
+they required transcription in order to be consumed here.
 
 ## Regenerating
 
