@@ -5,27 +5,29 @@
 //
 
 #![cfg_attr(
-  any(feature = "bls", feature = "ecdsa", feature = "eddsa"),
+  any(feature = "bls", feature = "ecdsa", feature = "eddsa", feature = "mlkem"),
   expect(clippy::unwrap_used, reason = "benchmarks rely on trusted test vectors")
 )]
 
 extern crate alloc;
 
 /// Drops the test fixtures that reach crate internals.
-#[cfg(any(feature = "bls", feature = "ecdsa", feature = "eddsa"))]
+#[cfg(any(feature = "bls", feature = "ecdsa", feature = "eddsa", feature = "mlkem"))]
 macro_rules! lib_only {
   ($($item:item)*) => {};
 }
 
 #[cfg(feature = "bls")]
 mod bls;
-#[cfg(any(feature = "bls", feature = "ecdsa", feature = "eddsa"))]
+#[cfg(any(feature = "bls", feature = "ecdsa", feature = "eddsa", feature = "mlkem"))]
 #[path = "../src/tests.rs"]
 mod common;
 #[cfg(feature = "ecdsa")]
 mod ecdsa;
 #[cfg(feature = "eddsa")]
 mod eddsa;
+#[cfg(feature = "mlkem")]
+mod mlkem;
 
 fn main() {
   divan::main();

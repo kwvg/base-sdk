@@ -47,6 +47,10 @@ group = { version = "0.14", default-features = false, optional = true }
 hex-conservative = { workspace = true, features = [
   "alloc",
 ] }
+ml-kem = { version = "0.3", default-features = false, features = [
+  "alloc",
+  "zeroize",
+], optional = true }
 rand_core = { workspace = true, optional = true }
 secp256k1 = { version = "0.33.1", default-features = false, features = [
   "alloc",
@@ -109,8 +113,13 @@ full = [
   "codec",
   "ecdsa",
   "eddsa",
+  "mlkem",
   "serde",
   "std",
+]
+mlkem = [
+  "dep:ml-kem",
+  "dep:rand_core",
 ]
 portable = ["blst?/portable"]
 serde = [

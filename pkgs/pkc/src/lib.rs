@@ -31,7 +31,7 @@ mod sealed {
   pub trait Sealed {}
 }
 /// Emits the test fixtures that reach crate internals.
-#[cfg(all(test, any(feature = "bls", feature = "ecdsa", feature = "eddsa")))]
+#[cfg(all(test, any(feature = "bls", feature = "ecdsa", feature = "eddsa", feature = "mlkem")))]
 macro_rules! lib_only {
   ($($item:item)*) => { $($item)* };
 }
@@ -47,6 +47,7 @@ pub mod bls;
 pub mod dh;
 pub mod ecdsa;
 pub mod eddsa;
+pub mod mlkem;
 
 #[doc(hidden)]
 pub mod __deps {
@@ -60,7 +61,7 @@ pub mod __deps {
   pub use ff;
   #[cfg(feature = "bls")]
   pub use group;
-  #[cfg(any(feature = "bls", feature = "ecdsa", feature = "eddsa"))]
+  #[cfg(any(feature = "bls", feature = "ecdsa", feature = "eddsa", feature = "mlkem"))]
   pub use rand_core;
   #[cfg(feature = "ecdsa")]
   pub use secp256k1;

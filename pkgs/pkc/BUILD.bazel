@@ -8,6 +8,7 @@ dash_rust_library(
         "ecdsa",
         "eddsa",
         "full",
+        "mlkem",
         "serde",
         "std",
     ],

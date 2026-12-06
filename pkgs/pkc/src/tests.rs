@@ -405,3 +405,41 @@ pub mod eddsa {
     }
   }
 }
+
+#[cfg(feature = "mlkem")]
+pub mod mlkem {
+  use hex_conservative::hex;
+
+  /// A seed whose halves `d` and `z` are distinct counting runs.
+  pub const ALICE_DK: [u8; 64] = hex!(
+    "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f\
+     202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f"
+  );
+
+  lib_only! {
+    use crate::mlkem::{MlKemDecapKey, MlKemEncapKey};
+
+    use rstest::fixture;
+
+    /// An unrelated seed, for tests that need two distinct keys.
+    pub const BOB_DK: [u8; 64] = hex!(
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\
+       bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    );
+
+    #[fixture]
+    pub fn alice_dk() -> MlKemDecapKey {
+      MlKemDecapKey::from_bytes(&ALICE_DK)
+    }
+
+    #[fixture]
+    pub fn alice_ek() -> MlKemEncapKey {
+      alice_dk().encap_key()
+    }
+
+    #[fixture]
+    pub fn bob_dk() -> MlKemDecapKey {
+      MlKemDecapKey::from_bytes(&BOB_DK)
+    }
+  }
+}

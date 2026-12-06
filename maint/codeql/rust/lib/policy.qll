@@ -47,7 +47,7 @@ predicate isNotEncodable(TypeItem t) {
 /** Holds if `t` holds secret or security-sensitive material. */
 predicate isSecretType(TypeItem t) {
   (
-    nameOf(t).regexpMatch(".*(Secret|Private|Seed|Password|Mnemonic|SkBytes).*")
+    nameOf(t).regexpMatch(".*(Secret|Private|Seed|Password|Mnemonic|SkBytes|DkBytes|DecapKey).*")
     or
     // A secret share (BlsSkShare) or shared secret (BlsShared), not "Shared" qualifying a word
     // (SharedState). Public shares are excluded below.
