@@ -46,7 +46,7 @@ macro_rules! lib_only {
 }
 #[cfg(test)]
 #[cfg_attr(
-  any(feature = "ecdsa", feature = "eddsa"),
+  any(feature = "ecdsa", feature = "eddsa", feature = "mldsa"),
   expect(clippy::unwrap_used, reason = "test code")
 )]
 #[allow(dead_code, reason = "usage dependent on build flags")]

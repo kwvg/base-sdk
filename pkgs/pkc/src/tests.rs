@@ -410,16 +410,22 @@ pub mod eddsa {
 pub mod mldsa {
   use hex_conservative::hex;
 
+  /// The message the signing benchmarks cover.
+  pub const MSG: &[u8] = b"dash platform identity";
+
   /// A seed of one counting run.
   pub const ALICE_SK: [u8; 32] = hex!("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f");
 
   lib_only! {
-    use crate::mldsa::{MlDsaPublicKey, MlDsaSecretKey};
+    use crate::mldsa::{MlDsaPublicKey, MlDsaSecretKey, MlDsaSignature};
 
     use rstest::fixture;
 
     /// An unrelated seed, for tests that need two distinct keys.
     pub const BOB_SK: [u8; 32] = hex!("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+
+    /// A context string, for tests that sign under one.
+    pub const CTX: &[u8] = b"dash-pkc test context";
 
     #[fixture]
     pub fn alice_sk() -> MlDsaSecretKey {
@@ -434,6 +440,11 @@ pub mod mldsa {
     #[fixture]
     pub fn bob_sk() -> MlDsaSecretKey {
       MlDsaSecretKey::from_bytes(&BOB_SK)
+    }
+
+    #[fixture]
+    pub fn alice_sig() -> MlDsaSignature {
+      alice_sk().sign_message(MSG, b"").unwrap()
     }
   }
 }

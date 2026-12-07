@@ -1,0 +1,24 @@
+//
+// Copyright (c) 2026-present, The Dash Core developers
+// SPDX-License-Identifier: MIT
+// See the accompanying file LICENSE or https://opensource.org/license/MIT
+//
+
+//! Errors types for ML-DSA operations.
+
+/// Errors produced by ML-DSA operations.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, thiserror::Error)]
+pub enum MlDsaError {
+  /// context string is longer than 255 bytes
+  #[error("context string is longer than 255 bytes")]
+  InvalidContext,
+  /// signature bytes are not a canonical encoding
+  #[error("signature bytes are not a canonical encoding")]
+  InvalidSignature,
+  /// signing found no signature within the rejection bound
+  #[error("signing found no signature within the rejection bound")]
+  SignFailed,
+  /// signature verification failed
+  #[error("signature verification failed")]
+  VerifyFailed,
+}

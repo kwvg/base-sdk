@@ -5,7 +5,13 @@
 //
 
 #![cfg_attr(
-  any(feature = "bls", feature = "ecdsa", feature = "eddsa", feature = "mlkem"),
+  any(
+    feature = "bls",
+    feature = "ecdsa",
+    feature = "eddsa",
+    feature = "mldsa",
+    feature = "mlkem"
+  ),
   expect(clippy::unwrap_used, reason = "benchmarks rely on trusted test vectors")
 )]
 
