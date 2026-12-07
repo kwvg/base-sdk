@@ -31,8 +31,26 @@ bench = false
 default = []
 std = []
 full = [
+  "p317",
+  "p477",
   "p509",
   "std",
+]
+p317 = [
+  "dep:crypto-bigint",
+  "dep:digest",
+  "dep:hkdf",
+  "dep:rand_core",
+  "dep:sha2",
+  "dep:subtle",
+]
+p477 = [
+  "dep:crypto-bigint",
+  "dep:digest",
+  "dep:hkdf",
+  "dep:rand_core",
+  "dep:sha2",
+  "dep:subtle",
 ]
 p509 = [
   "dep:crypto-bigint",
@@ -64,8 +82,15 @@ curve25519-dalek = { version = "5.1", default-features = false, features = [
   "zeroize",
 ] }
 dash-dev = { path = "../../meta/dev", features = ["full"] }
+divan = { workspace = true }
 rstest = { workspace = true }
 serde = { workspace = true, features = ["derive", "std"] }
+
+[[bench]]
+name = "bells"
+path = "bench/main.rs"
+harness = false
+required-features = ["p509"]
 
 [lints]
 workspace = true

@@ -238,7 +238,6 @@ impl<M: FpParams<L>, const L: usize> Fp<M, L> {
   pub(crate) const fn to_uint(self) -> Uint<L> {
     self.0.retrieve()
   }
-
 }
 
 impl<M: FpParams<L>, const L: usize> Debug for Fp<M, L> {

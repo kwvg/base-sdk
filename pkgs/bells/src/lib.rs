@@ -25,7 +25,7 @@ pub mod __private {
 /// Declares items of the BLS24 family, which exist once some curve is on.
 macro_rules! k24 {
   ($($item:item)*) => {
-    $(#[cfg(any(feature = "p509"))] $item)*
+    $(#[cfg(any(feature = "p317", feature = "p477", feature = "p509"))] $item)*
   };
 }
 
@@ -44,6 +44,7 @@ k24! {
   pub mod scheme;
   #[cfg(test)]
   #[expect(clippy::unwrap_used, reason = "test code")]
+  #[cfg_attr(not(feature = "p509"), expect(dead_code, reason = "code usage conditional on feature enablement"))]
   mod tests;
 
   pub use error::Error;
@@ -52,5 +53,9 @@ k24! {
   pub use params::{Bls24Params, Twist};
 }
 
+#[cfg(feature = "p317")]
+pub mod p317;
+#[cfg(feature = "p477")]
+pub mod p477;
 #[cfg(feature = "p509")]
 pub mod p509;

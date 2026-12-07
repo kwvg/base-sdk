@@ -4,6 +4,8 @@ dash_rust_library(
     name = "bells",
     crate_features = [
         "full",
+        "p317",
+        "p477",
         "p509",
         "std",
     ],
