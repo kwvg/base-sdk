@@ -5,6 +5,8 @@ import '../cargo.just'
 
 crates := "-p bells"
 
+mod fuzz '../../fuzz/bells/mod.just'
+
 # Build crate with cargo
 build *args='--features full':
     cargo build -p bells {{ args }}

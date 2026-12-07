@@ -44,6 +44,10 @@ corpora:
 
 bells:
   - .github/workflows/pkg_bells.yml
+  - fuzz/Cargo.lock
+  - fuzz/Cargo.toml
+  - fuzz/afl.just
+  - fuzz/bells/**
   - pkgs/bells/**
 
 msrv:

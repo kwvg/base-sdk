@@ -13,9 +13,14 @@ every public recipe.
 | `just <crate>::build *args` | Build the crate with cargo, `--features full` unless `args` are given | `cargo build` |
 | `just <crate>::test` | Run clippy over the crate's feature powerset, then its tests, doctests and bench tests once per feature | *None* |
 | `just <crate>::zbuild *args` | Build the crate with Bazel | `bazel build` |
+| `just bells::fuzz::build target` | Build a `target` for AFL++ | *None* |
+| `just bells::fuzz::reduce target` | Reduce the AFL++ queue of `target` into its corpus | *None* |
+| `just bells::fuzz::run target *args` | Fuzz a `target` (`decode`, `keygen`, `recover`, `scalar`, `verify`) | `afl-fuzz` |
+| `just bells::fuzz::setup` | Install `cargo-afl` and build AFL++ | *None* |
+| `just bells::fuzz::test` | Check the fuzz harness of `bells` | *None* |
 | `just bench` | Run every benchmark in the workspace with `--features full` | *None* |
 | `just build` | Build the workspace once per feature | *None* |
-| `just comb` | Run `lint`, `test` and `pow::fuzz::test` on every commit since `develop` | *None* |
+| `just comb` | Run `lint`, `test`, `bells::fuzz::test` and `pow::fuzz::test` on every commit since `develop` | *None* |
 | `just gha::lock` | Pin every action in `actions.lock`, keeping major version refs | *None* |
 | `just gha::setup` | Install or upgrade the `gh actions-lock` extension | *None* |
 | `just gha::verify` | Check that `actions.lock` covers every action and each pin resolves | *None* |
