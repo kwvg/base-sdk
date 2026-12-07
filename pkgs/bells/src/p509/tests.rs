@@ -130,3 +130,10 @@ fn corpus_hash(#[case] section: &str, #[case] dst: &[u8]) {
     assert_eq!(point.encode().0.to_vec(), vec_from_hex(&v.out), "{v:?}");
   }
 }
+
+#[rstest]
+fn oracle_kamel() {
+  let corpus = crate::tests::corpus("oracle_bls24_509_kamel");
+  crate::tests::check_multiples::<Params>(&corpus.vectors("mul"));
+  crate::tests::check_traces::<Params>(&corpus.vectors("mul"), &corpus.vectors("pair"));
+}

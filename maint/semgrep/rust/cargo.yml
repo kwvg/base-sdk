@@ -5,5 +5,5 @@ rules:
     languages: [generic]
     paths:
       include: [/meta/**/Cargo.toml, /pkgs/**/Cargo.toml]
-      exclude: [/meta/dev/Cargo.toml]
+      exclude: [/meta/dev/Cargo.toml, /pkgs/*/contrib/**]
     pattern-regex: \b(serde[-_]json|json5)\b

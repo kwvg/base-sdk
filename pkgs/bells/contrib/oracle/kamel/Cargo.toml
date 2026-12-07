@@ -1,0 +1,15 @@
+[package]
+name = "bells-oracle-kamel"
+version = "0.0.0"
+description = "Prints kamel78/efficient-rust-pairings values bells compares itself against"
+edition = "2021"
+publish = false
+
+# Kept out of the repository's workspace: the pin below is a git dependency.
+[workspace]
+
+[dependencies]
+num-bigint = "0.4"
+pairings = { git = "https://github.com/kamel78/efficient-rust-pairings", rev = "bc64624229334c1d96a03c4f7ca023b7b307f7a4" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

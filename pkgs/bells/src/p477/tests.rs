@@ -25,3 +25,10 @@ use rstest::rstest;
 fn laws_of_the_family(#[case] law: fn()) {
   law();
 }
+
+#[rstest]
+fn oracle_kamel() {
+  let corpus = crate::tests::corpus("oracle_bls24_477_kamel");
+  crate::tests::check_multiples::<Params>(&corpus.vectors("mul"));
+  crate::tests::check_traces::<Params>(&corpus.vectors("mul"), &corpus.vectors("pair"));
+}
