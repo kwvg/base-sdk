@@ -1,0 +1,46 @@
+//
+// Copyright (c) 2026-present, The Dash Core developers
+// SPDX-License-Identifier: MIT
+// See the accompanying file LICENSE or https://opensource.org/license/MIT
+//
+
+//! `expand_message_xmd` of RFC 9380, section 5.3.1.
+
+use crate::prelude::*;
+
+use digest::{block_api::BlockSizeUser, Digest};
+
+/// Returns `len` bytes expanded from `message` under `dst`.
+///
+/// `dst` holds at most 255 bytes and `len` is at most 255 digests, which every
+/// suite of this crate meets.
+pub(crate) fn expand_message_xmd<D: Digest + BlockSizeUser>(message: &[u8], dst: &[u8], len: usize) -> Vec<u8> {
+  let digest_len = <D as Digest>::output_size();
+  let block_len = <D as BlockSizeUser>::block_size();
+  let dst_len = [dst.len() as u8];
+
+  let b0 = D::new()
+    .chain_update(vec![0u8; block_len])
+    .chain_update(message)
+    .chain_update((len as u16).to_be_bytes())
+    .chain_update([0])
+    .chain_update(dst)
+    .chain_update(dst_len)
+    .finalize();
+
+  let mut uniform = Vec::with_capacity(len);
+  let mut previous = vec![0u8; digest_len];
+  for index in 1..=len.div_ceil(digest_len) {
+    let mixed: Vec<u8> = b0.iter().zip(&previous).map(|(a, b)| a ^ b).collect();
+    let block = D::new()
+      .chain_update(mixed)
+      .chain_update([index as u8])
+      .chain_update(dst)
+      .chain_update(dst_len)
+      .finalize();
+    previous.copy_from_slice(&block);
+    uniform.extend_from_slice(&block);
+  }
+  uniform.truncate(len);
+  uniform
+}

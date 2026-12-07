@@ -21,3 +21,36 @@ pub mod util;
 pub mod __private {
   pub use group;
 }
+
+/// Declares items of the BLS24 family, which exist once some curve is on.
+macro_rules! k24 {
+  ($($item:item)*) => {
+    $(#[cfg(any(feature = "p509"))] $item)*
+  };
+}
+
+k24! {
+  mod curve;
+  mod encoding;
+  mod error;
+  mod field;
+  mod group;
+  mod h2c;
+  mod macros;
+  mod pairing;
+  mod params;
+  mod sealed;
+  mod tower;
+  pub mod scheme;
+  #[cfg(test)]
+  #[expect(clippy::unwrap_used, reason = "test code")]
+  mod tests;
+
+  pub use error::Error;
+  pub use group::{G1, G2};
+  pub use pairing::{pairing, pairing_product_is_one};
+  pub use params::{Bls24Params, Twist};
+}
+
+#[cfg(feature = "p509")]
+pub mod p509;
