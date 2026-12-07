@@ -3,6 +3,7 @@ extensions:
   # Policies enabled for each crate in the workspace
   #
   # Available policies:
+  #   `constant-time` owns arithmetic on secrets, which decide no branch or index
   #   `enforced`    subject to the codec and declaration ordering rules
   #   `getter`      structs keep fields private behind getters
   #   `no-derive`   no derivations expected
@@ -16,7 +17,7 @@ extensions:
     data:
       # | name               | policies                 |
       # | ------------------ | ------------------------ |
-      - ["bells",              "enforced, no-serde"]
+      - ["bells",              "constant-time, enforced, no-serde"]
       - ["bells-fuzz",         "no-serde"]
       - ["dash-dev",           "private, no-derive"]
       - ["dash-num",           "enforced"]

@@ -309,6 +309,95 @@ module SecretFlow<SecretPolicySig P> {
   module Declared = DataFlow::Global<DeclaredSecretFlowConfig>;
 
   /**
+   * Holds if `e` decides control flow or a memory address.
+   *
+   * That is the condition of an `if` or a `while`, the scrutinee of a
+   * `match`, an index, or the bound of a `for` over a range. A secret there
+   * shows in the time or the cache lines an operation takes.
+   */
+  predicate decidesControl(Expr e) {
+    flowScope(enclosingFunction(e)) and
+    P::constantTimeFile(fileOf(e)) and
+    (
+      e = any(IfExpr ie).getCondition()
+      or
+      e = any(WhileExpr we).getCondition()
+      or
+      e = any(MatchExpr me).getScrutinee()
+      or
+      e = any(IndexExpr ie).getIndex()
+      or
+      e = any(ForExpr fe).getIterable() and e instanceof RangeExpr
+    )
+  }
+
+  /**
+   * Tracks secret material into what decides control flow or an address.
+   *
+   * Unlike the storage flow, a scalar taken from a secret stays secret: a bit
+   * or a digit of a key is what a branch on it reveals. Only a conversion into
+   * a public workspace type, such as a point, declassifies.
+   */
+  module SecretControlConfig implements DataFlow::ConfigSig {
+    predicate isSource(DataFlow::Node n) {
+      secretRead(n.asExpr()) or secretVariable(n.asExpr()) or zeroizingTyped(n.asExpr())
+    }
+
+    predicate isSink(DataFlow::Node n) {
+      decidesControl(n.asExpr()) and not auditedSink(n.asExpr())
+    }
+
+    predicate isBarrier(DataFlow::Node n) {
+      isTestCode(n.asExpr())
+      or
+      n.asExpr().(MethodCallExpr).getIdentifier().getText() = publicOutcome()
+      or
+      exists(TypeItem t | t = inferredItem(n.asExpr()) |
+        isWorkspaceFile(fileOf(t)) and
+        not S::secretType(t) and
+        not wipesDirectly(t)
+        or
+        not isWorkspaceFile(fileOf(t)) and
+        t = itemOf(any(IgnoredType p))
+      )
+    }
+
+    predicate isAdditionalFlowStep(DataFlow::Node a, DataFlow::Node b) {
+      SecretFlowConfig::isAdditionalFlowStep(a, b)
+      or
+      // What a method computes from a secret receiver or argument depends on
+      // it, a comparison or a bit test included. A length, and whether a value
+      // is zero or an operation failed, is public. A caller rejects such a
+      // value and starts over, or reports the error.
+      exists(MethodCallExpr mc | b.asExpr() = mc |
+        a.asExpr() = [mc.getReceiver(), mc.getArgList().getAnArg()] and
+        not mc.getIdentifier().getText() = publicOutcome()
+      )
+      or
+      exists(CallExpr c | b.asExpr() = c | a.asExpr() = c.getArgList().getAnArg())
+      or
+      exists(BinaryExpr be | b.asExpr() = be | a.asExpr() = [be.getLhs(), be.getRhs()])
+      or
+      b.asExpr().(PrefixExpr).getExpr() = a.asExpr()
+      or
+      b.asExpr().(CastExpr).getExpr() = a.asExpr()
+    }
+  }
+
+  /** Gets the name of a method whose result is public whatever its input. */
+  string publicOutcome() {
+    result = ["len", "is_empty", "capacity", "is_zero", "is_ok", "is_err", "is_some", "is_none"]
+  }
+
+  /** Flow from secret material to what decides control flow or an address. */
+  module Control = TaintTracking::Global<SecretControlConfig>;
+
+  /** Holds if secret material decides the control flow or address at `e`. */
+  predicate secretControlEscape(Expr e) {
+    exists(DataFlow::Node sink | e = sink.asExpr() | Control::flowTo(sink))
+  }
+
+  /**
    * Holds if a value declared secret reaches `sink` from a source in the same
    * directory, the module tree that owns it. Farther on, the trait calls it
    * passes through carry it into code that never held it.

@@ -57,6 +57,9 @@ private predicate hasPolicy(File f, string policy) {
 /** Holds if file `f` is in a crate subject to codec and ordering rules. */
 predicate isEnforcedCrate(File f) { hasPolicy(f, "enforced") }
 
+/** Holds if file `f` is in a crate that owns arithmetic on secrets. */
+predicate isConstantTimeCrate(File f) { hasPolicy(f, "constant-time") }
+
 /** Holds if file `f` is in a crate that does not have a `serde` feature. */
 predicate isNonSerdeCrate(File f) { hasPolicy(f, "no-serde") }
 

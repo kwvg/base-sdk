@@ -6,7 +6,7 @@
  * @id base-sdk/secret-rules
  * @name Secret material handling rules
  * @description Secret types must erase themselves, redact, compare in constant
- *              time and stay off growable buffers.
+ *              time, decide no branch or index and stay off growable buffers.
  * @kind problem
  * @precision high
  * @problem.severity error
@@ -32,6 +32,8 @@ module Policy implements SecretPolicySig {
   predicate enforcedFile(File f) { isEnforcedCrate(f) }
 
   string unitOf(File f) { result = crateOf(f) }
+
+  predicate constantTimeFile(File f) { isConstantTimeCrate(f) }
 }
 
 module Secrets = Secret<Policy>;
@@ -143,6 +145,9 @@ where
     or
     Flow::variableTimeCompareEscape(e) and
     message = "secret material is compared with `==` or `!=`, which stops early"
+    or
+    Flow::secretControlEscape(e) and
+    message = "secret material decides a branch, a loop or an index"
     or
     exists(ModelPath p | not exists(itemOf(p)) |
       e = modelAnchor() and message = fmt("model row `{0}` names no item", p)
