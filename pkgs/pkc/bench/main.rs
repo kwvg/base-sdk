@@ -12,20 +12,34 @@
 extern crate alloc;
 
 /// Drops the test fixtures that reach crate internals.
-#[cfg(any(feature = "bls", feature = "ecdsa", feature = "eddsa", feature = "mlkem"))]
+#[cfg(any(
+  feature = "bls",
+  feature = "ecdsa",
+  feature = "eddsa",
+  feature = "mldsa",
+  feature = "mlkem"
+))]
 macro_rules! lib_only {
   ($($item:item)*) => {};
 }
 
 #[cfg(feature = "bls")]
 mod bls;
-#[cfg(any(feature = "bls", feature = "ecdsa", feature = "eddsa", feature = "mlkem"))]
+#[cfg(any(
+  feature = "bls",
+  feature = "ecdsa",
+  feature = "eddsa",
+  feature = "mldsa",
+  feature = "mlkem"
+))]
 #[path = "../src/tests.rs"]
 mod common;
 #[cfg(feature = "ecdsa")]
 mod ecdsa;
 #[cfg(feature = "eddsa")]
 mod eddsa;
+#[cfg(feature = "mldsa")]
+mod mldsa;
 #[cfg(feature = "mlkem")]
 mod mlkem;
 

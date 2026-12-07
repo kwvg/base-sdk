@@ -406,6 +406,38 @@ pub mod eddsa {
   }
 }
 
+#[cfg(feature = "mldsa")]
+pub mod mldsa {
+  use hex_conservative::hex;
+
+  /// A seed of one counting run.
+  pub const ALICE_SK: [u8; 32] = hex!("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f");
+
+  lib_only! {
+    use crate::mldsa::{MlDsaPublicKey, MlDsaSecretKey};
+
+    use rstest::fixture;
+
+    /// An unrelated seed, for tests that need two distinct keys.
+    pub const BOB_SK: [u8; 32] = hex!("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+
+    #[fixture]
+    pub fn alice_sk() -> MlDsaSecretKey {
+      MlDsaSecretKey::from_bytes(&ALICE_SK)
+    }
+
+    #[fixture]
+    pub fn alice_pk() -> MlDsaPublicKey {
+      alice_sk().public_key()
+    }
+
+    #[fixture]
+    pub fn bob_sk() -> MlDsaSecretKey {
+      MlDsaSecretKey::from_bytes(&BOB_SK)
+    }
+  }
+}
+
 #[cfg(feature = "mlkem")]
 pub mod mlkem {
   use hex_conservative::hex;

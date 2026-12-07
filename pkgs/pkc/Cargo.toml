@@ -47,6 +47,10 @@ group = { version = "0.14", default-features = false, optional = true }
 hex-conservative = { workspace = true, features = [
   "alloc",
 ] }
+ml-dsa = { version = "0.1", default-features = false, features = [
+  "alloc",
+  "zeroize",
+], optional = true }
 ml-kem = { version = "0.3", default-features = false, features = [
   "alloc",
   "zeroize",
@@ -113,9 +117,14 @@ full = [
   "codec",
   "ecdsa",
   "eddsa",
+  "mldsa",
   "mlkem",
   "serde",
   "std",
+]
+mldsa = [
+  "dep:ml-dsa",
+  "dep:rand_core",
 ]
 mlkem = [
   "dep:ml-kem",
