@@ -11,6 +11,7 @@
 
 mod consts;
 #[cfg(test)]
+#[expect(clippy::unwrap_used, reason = "test code")]
 mod tests;
 
 use crate::h2c::MapToCurve;
