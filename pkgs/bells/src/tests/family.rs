@@ -345,3 +345,59 @@ pub(crate) fn scalar_field_constants<P: Bls24Params>() {
   }
   assert!(bool::from(P::Fr::MULTIPLICATIVE_GENERATOR.sqrt().is_none()));
 }
+
+/// A fixed stream of bytes, for tests that need a `CryptoRng`.
+pub(crate) struct TestRng(u64);
+
+impl rand_core::TryRng for TestRng {
+  type Error = core::convert::Infallible;
+
+  fn try_next_u32(&mut self) -> Result<u32, Self::Error> {
+    self.try_next_u64().map(|value| value as u32)
+  }
+
+  fn try_next_u64(&mut self) -> Result<u64, Self::Error> {
+    // SplitMix64
+    self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+    let mut z = self.0;
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    Ok(z ^ (z >> 31))
+  }
+
+  fn try_fill_bytes(&mut self, dst: &mut [u8]) -> Result<(), Self::Error> {
+    for chunk in dst.chunks_mut(8) {
+      let word = self.try_next_u64()?.to_le_bytes();
+      chunk.copy_from_slice(&word[..chunk.len()]);
+    }
+    Ok(())
+  }
+}
+
+impl rand_core::TryCryptoRng for TestRng {}
+
+/// vsss-rs takes the scalar field and G2 as they are: a Feldman split of a
+/// secret key verifies against the public key and recombines.
+pub(crate) fn vsss_feldman<P: Bls24Params>()
+where
+  G2<P>: Group<Scalar = P::Fr> + GroupEncoding + Default,
+{
+  use vsss_rs::{
+    feldman, DefaultShare, FeldmanVerifierSet, IdentifierPrimeField, ReadableShareSet, ShareVerifierGroup,
+  };
+
+  type Share<F> = DefaultShare<IdentifierPrimeField<F>, IdentifierPrimeField<F>>;
+  let mut rng = TestRng(24);
+  let secret = IdentifierPrimeField(P::Fr::from(0x0bad_cafe));
+  let (shares, verifiers) =
+    feldman::split_secret::<Share<P::Fr>, ShareVerifierGroup<G2<P>>>(3, 5, &secret, None, &mut rng).unwrap();
+  for share in &shares {
+    assert!(verifiers.verify_share(share).is_ok());
+  }
+  assert_eq!(shares[1..4].to_vec().combine().unwrap(), secret);
+  let set = &verifiers;
+  let generator = FeldmanVerifierSet::<Share<P::Fr>, ShareVerifierGroup<G2<P>>>::generator(set);
+  let commitments = FeldmanVerifierSet::<Share<P::Fr>, ShareVerifierGroup<G2<P>>>::verifiers(set);
+  assert_eq!(*generator, G2::<P>::generator());
+  assert_eq!(*commitments[0], G2::<P>::generator() * secret.0);
+}

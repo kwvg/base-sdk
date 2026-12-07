@@ -3,19 +3,8 @@ name = "bells"
 version = "0.1.0-beta"
 description = "Signatures over BLS24 pairing-friendly curves"
 keywords = ["bls", "bls24", "pairing", "signature", "threshold"]
-categories = [
-  "cryptography",
-  "no-std",
-  "wasm",
-]
-exclude = [
-  "*.bazel",
-  "*.just",
-  "bench",
-  "contrib",
-  "corpus",
-  "tests",
-]
+categories = ["cryptography", "no-std", "wasm"]
+exclude = ["*.bazel", "*.just", "bench", "contrib", "corpus", "tests"]
 readme = "README.md"
 authors.workspace = true
 edition.workspace = true
@@ -30,12 +19,7 @@ bench = false
 [features]
 default = []
 std = []
-full = [
-  "p317",
-  "p477",
-  "p509",
-  "std",
-]
+full = ["p317", "p477", "p509", "std"]
 p317 = [
   "dep:crypto-bigint",
   "dep:digest",
@@ -85,6 +69,10 @@ dash-dev = { path = "../../meta/dev", features = ["full"] }
 divan = { workspace = true }
 rstest = { workspace = true }
 serde = { workspace = true, features = ["derive", "std"] }
+vsss-rs = { version = "6.0.1", default-features = false, features = [
+  "alloc",
+  "curve",
+] }
 
 [[bench]]
 name = "bells"

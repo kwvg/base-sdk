@@ -32,6 +32,7 @@ use rstest::rstest;
 #[case::encodings(family::encodings_round_trip::<Params>)]
 #[case::scheme(family::scheme_round_trips::<Params>)]
 #[case::scalars(family::scalar_field_constants::<Params>)]
+#[case::vsss(family::vsss_feldman::<Params>)]
 fn laws_of_the_family(#[case] law: fn()) {
   law();
 }
