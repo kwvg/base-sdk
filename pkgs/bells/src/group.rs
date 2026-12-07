@@ -21,17 +21,8 @@ use core::marker::PhantomData;
 use core::ops::{Add, Neg};
 
 /// The curve over the base field of `P`.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub struct G1Curve<P>(PhantomData<P>);
-
-impl<P: Bls24Params> CurveSpec for G1Curve<P> {
-  type Base = P::Fp;
-  type Scalar = P::Fr;
-
-  fn b() -> P::Fp {
-    P::B
-  }
-}
 
 impl<P: Bls24Params> G1Curve<P> {
   /// The generator.
@@ -46,6 +37,15 @@ impl<P: Bls24Params> G1Curve<P> {
     // `1 - u` is `1 + |u|` for a negative seed and `1 - |u|` for a positive.
     let multiple = if P::SEED_NEGATIVE { multiple } else { multiple.neg() };
     point.add(&multiple)
+  }
+}
+
+impl<P: Bls24Params> CurveSpec for G1Curve<P> {
+  type Base = P::Fp;
+  type Scalar = P::Fr;
+
+  fn b() -> P::Fp {
+    P::B
   }
 }
 
@@ -90,17 +90,8 @@ pub(crate) fn endomorphism<P: Bls24Params>(point: &Projective<G1Curve<P>>) -> Pr
 ///
 /// A point `(x, y)` of a D-type twist stands for `(x * w^2, y * w^3)` on the
 /// curve over `Fp24`, and one of an M-type twist for `(x / w^2, y / w^3)`.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub struct G2Curve<P>(PhantomData<P>);
-
-impl<P: Bls24Params> CurveSpec for G2Curve<P> {
-  type Base = Fp4<P>;
-  type Scalar = P::Fr;
-
-  fn b() -> Fp4<P> {
-    Fp4::from_coefficients(P::B_TWIST)
-  }
-}
 
 impl<P: Bls24Params> G2Curve<P> {
   /// The generator.
@@ -136,6 +127,15 @@ impl<P: Bls24Params> G2Curve<P> {
     } else {
       multiple
     }
+  }
+}
+
+impl<P: Bls24Params> CurveSpec for G2Curve<P> {
+  type Base = Fp4<P>;
+  type Scalar = P::Fr;
+
+  fn b() -> Fp4<P> {
+    Fp4::from_coefficients(P::B_TWIST)
   }
 }
 

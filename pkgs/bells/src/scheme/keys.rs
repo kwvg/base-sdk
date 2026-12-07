@@ -5,20 +5,22 @@
 //
 
 //! Secret and public keys of the BLS signature scheme.
+//!
+//! The scheme is the proof-of-possession scheme of the BLS draft, section 3.3.
 
-use super::sig::{check, Signature};
+use super::core_ops::{core_aggregate_verify, core_sign};
+use super::sig::Signature;
 use crate::error::Error;
 use crate::group::G2;
-use crate::h2c::hash_to_g1;
 use crate::params::{Bls24Params, ScalarField};
 use crate::prelude::*;
-
-use core::fmt::{Debug, Formatter, Result as FmtResult};
 
 use ff::{Field, PrimeField};
 use hkdf::Hkdf;
 use subtle::{Choice, ConstantTimeEq};
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
+
+use core::fmt::{Debug, Formatter, Result as FmtResult};
 
 /// The salt KeyGen starts from, section 2.3 of the BLS draft.
 const KEYGEN_SALT: &[u8] = b"BLS-SIG-KEYGEN-SALT-";
@@ -29,7 +31,7 @@ pub struct SecretKey<P: Bls24Params>(pub(crate) P::Fr);
 
 impl<P: Bls24Params> SecretKey<P> {
   /// Derives a key from at least 32 bytes of keying material, KeyGen of the
-  /// BLS draft over the curve's KeyGen hash.
+  /// BLS draft, section 2.3, over the suite's hash.
   ///
   /// # Errors
   ///
@@ -40,7 +42,7 @@ impl<P: Bls24Params> SecretKey<P> {
     }
     // `L = ceil((3 * ceil(log2(r))) / 16)`
     let len = (3 * P::Fr::NUM_BITS as usize).div_ceil(16);
-    let mut salt = Zeroizing::new(<P::KeyGenHash as digest::Digest>::digest(KEYGEN_SALT).to_vec());
+    let mut salt = Zeroizing::new(<P::Hash as digest::Digest>::digest(KEYGEN_SALT).to_vec());
     let mut input = Zeroizing::new(Vec::with_capacity(ikm.len() + 1));
     input.extend_from_slice(ikm);
     input.push(0);
@@ -49,17 +51,20 @@ impl<P: Bls24Params> SecretKey<P> {
     info.extend_from_slice(&(len as u16).to_be_bytes());
     let mut okm = Zeroizing::new(vec![0u8; len]);
     loop {
-      let hkdf = Hkdf::<P::KeyGenHash>::new(Some(&salt), &input);
-      // `len` is far below the 255 digests HKDF allows.
-      if hkdf.expand(&info, &mut okm).is_err() {
-        return Err(Error::KeyMaterialTooShort);
+      // The extractor holds the PRK, and the zeroize feature of hmac wipes it
+      // as the temporary drops. HKDF refuses only an output above 255 digests,
+      // and `len` is far below that.
+      if Hkdf::<P::Hash>::new(Some(&salt), &input).expand(&info, &mut okm).is_err() {
+        return Err(Error::InvalidSecretKey);
       }
       let mut scalar = P::Fr::from_be_bytes_reduced(&okm);
-      if !bool::from(scalar.is_zero()) {
-        return Ok(Self(scalar));
-      }
+      let found = !bool::from(scalar.is_zero());
+      let key = Self(scalar);
       scalar.zeroize();
-      *salt = <P::KeyGenHash as digest::Digest>::digest(&*salt).to_vec();
+      if found {
+        return Ok(key);
+      }
+      *salt = <P::Hash as digest::Digest>::digest(&*salt).to_vec();
     }
   }
 
@@ -75,11 +80,14 @@ impl<P: Bls24Params> SecretKey<P> {
       return Err(Error::InvalidSecretKey);
     }
     repr.as_mut().copy_from_slice(bytes);
-    let scalar = Option::<P::Fr>::from(P::Fr::from_repr(repr));
+    let read = P::Fr::from_repr(repr);
     repr.as_mut().zeroize();
-    match scalar {
-      Some(scalar) if !bool::from(scalar.is_zero()) => Ok(Self(scalar)),
-      _ => Err(Error::InvalidSecretKey),
+    let valid = read.is_some() & !read.unwrap_or(P::Fr::ZERO).is_zero();
+    let key = Self(read.unwrap_or(P::Fr::ONE));
+    if bool::from(valid) {
+      Ok(key)
+    } else {
+      Err(Error::InvalidSecretKey)
     }
   }
 
@@ -90,21 +98,20 @@ impl<P: Bls24Params> SecretKey<P> {
     bytes
   }
 
-  /// The public key, the secret times the generator of G2.
+  /// SkToPk, the secret times the generator of G2.
   pub fn public_key(&self) -> PublicKey<P> {
     PublicKey(G2::base_point().times(&self.0))
   }
 
-  /// Signs `message` under the tag of signatures.
+  /// Sign, CoreSign under the tag of signatures.
   pub fn sign(&self, message: &[u8]) -> Signature<P> {
-    Signature(hash_to_g1::<P>(message, P::SIG_DST).times(&self.0))
+    Signature(core_sign::<P>(&self.0, message, P::SIG_DST))
   }
 
-  /// Proves possession of the key by signing `m_pop` under the tag of proofs.
-  ///
-  /// The draft's PopProve is this over the encoding of the public key.
-  pub fn prove_possession(&self, m_pop: &[u8]) -> Signature<P> {
-    Signature(hash_to_g1::<P>(m_pop, P::POP_DST).times(&self.0))
+  /// PopProve, CoreSign of the encoded public key under the tag of proofs.
+  pub fn prove_possession(&self) -> Signature<P> {
+    let pk = self.public_key().to_bytes();
+    Signature(core_sign::<P>(&self.0, pk.as_ref(), P::POP_DST))
   }
 }
 
@@ -144,8 +151,9 @@ impl<P: Bls24Params> ZeroizeOnDrop for SecretKey<P> {}
 
 /// A public key, a point of G2 or the point at infinity.
 ///
-/// The point at infinity reads and is refused by every check.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// The point at infinity reads, as the draft's `pubkey_to_point` does, and
+/// fails KeyValidate in every check.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct PublicKey<P: Bls24Params>(pub(crate) G2<P>);
 
 impl<P: Bls24Params> PublicKey<P> {
@@ -168,38 +176,42 @@ impl<P: Bls24Params> PublicKey<P> {
     &self.0
   }
 
-  /// Verifies `sig` over `message`.
+  /// KeyValidate, whether the key is a point of G2 other than infinity.
+  pub fn is_valid(&self) -> bool {
+    !self.0.is_infinity()
+  }
+
+  /// Verify, CoreVerify of `sig` over `message` under the tag of signatures.
   ///
   /// # Errors
   ///
   /// Returns `PointAtInfinity` when the key or `sig` is the point at infinity,
   /// and `VerifyFailed` when the pairing check does not hold.
   pub fn verify(&self, message: &[u8], sig: &Signature<P>) -> Result<(), Error> {
-    if self.0.is_infinity() || sig.0.is_infinity() {
-      return Err(Error::PointAtInfinity);
-    }
-    check(&sig.0, [(hash_to_g1::<P>(message, P::SIG_DST), self.0)])
+    core_aggregate_verify(&sig.0, &[(&self.0, message)], P::SIG_DST)
   }
 
-  /// Verifies a proof of possession of the key's secret, its signature of
-  /// `m_pop` under the tag of proofs.
-  ///
-  /// `m_pop` must commit to this key. A proof over a message that does not
-  /// lets a key built from another key's proof pass.
+  /// PopVerify, CoreVerify of `pop` over the encoded key under the tag of
+  /// proofs.
   ///
   /// # Errors
   ///
   /// Returns `PointAtInfinity` when the key or `pop` is the point at infinity,
   /// and `VerifyFailed` when the pairing check does not hold.
-  pub fn verify_possession(&self, m_pop: &[u8], pop: &Signature<P>) -> Result<(), Error> {
-    if self.0.is_infinity() || pop.0.is_infinity() {
-      return Err(Error::PointAtInfinity);
-    }
-    check(&pop.0, [(hash_to_g1::<P>(m_pop, P::POP_DST), self.0)])
+  pub fn verify_possession(&self, pop: &Signature<P>) -> Result<(), Error> {
+    let pk = self.to_bytes();
+    core_aggregate_verify(&pop.0, &[(&self.0, pk.as_ref())], P::POP_DST)
   }
 
-  /// The sum of the keys, at infinity for none.
-  pub fn aggregate(pks: &[&Self]) -> Self {
-    Self(pks.iter().map(|pk| pk.0).sum())
+  /// The sum of the keys, the aggregation inside FastAggregateVerify.
+  ///
+  /// # Errors
+  ///
+  /// Returns `EmptyInput` for no keys.
+  pub fn aggregate(pks: &[&Self]) -> Result<Self, Error> {
+    if pks.is_empty() {
+      return Err(Error::EmptyInput);
+    }
+    Ok(Self(pks.iter().map(|pk| pk.0).sum()))
   }
 }

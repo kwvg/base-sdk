@@ -4,14 +4,11 @@
 // See the accompanying file LICENSE or https://opensource.org/license/MIT
 //
 
-//! BLS24-317, the seed `u = 0xd9018000`.
-//!
-//! A curve of Bowe et al. for nesting proofs, at about the 128-bit level, with
-//! G2 on the M-type twist. Messages hash to G1 by SvdW over SHA-256.
+//! BLS24-317.
+#![doc = include_str!("README.md")]
 
 mod consts;
 #[cfg(test)]
-#[expect(clippy::unwrap_used, reason = "test code")]
 mod tests;
 
 use crate::h2c::MapToCurve;
@@ -21,7 +18,7 @@ use crate::util::Repr;
 pub use consts::{Fp, Fr};
 
 /// The parameters of BLS24-317.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub struct Params;
 
 impl crate::sealed::Sealed for Params {}
@@ -44,13 +41,12 @@ impl Bls24Params for Params {
   const FROBENIUS_W: [Fp; 4] = consts::FROBENIUS_W;
 
   type Hash = sha2::Sha256;
-  type KeyGenHash = sha2::Sha256;
   const SECURITY_BITS: usize = 128;
   const MAP: MapToCurve<Fp> = MapToCurve::Svdw {
     z: consts::SVDW_Z,
     c3: consts::SVDW_C3,
   };
-  const SIG_DST: &'static [u8] = b"BLS_SIG_BLS24317G1_XMD:SHA-256_SVDW_RO_NUL_";
+  const SIG_DST: &'static [u8] = b"BLS_SIG_BLS24317G1_XMD:SHA-256_SVDW_RO_POP_";
   const POP_DST: &'static [u8] = b"BLS_POP_BLS24317G1_XMD:SHA-256_SVDW_RO_POP_";
 }
 

@@ -59,6 +59,9 @@ pub enum Error {
   /// a share id is zero
   #[error("share id is zero")]
   ZeroShareId,
+  /// the sign bit is set on an ordinate of zero
+  #[error("sign bit set on an ordinate of zero")]
+  ZeroWithSign,
 }
 
 impl From<ThresholdError> for Error {

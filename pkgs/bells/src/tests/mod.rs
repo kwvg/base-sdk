@@ -6,6 +6,7 @@
 
 //! Corpus readers and the laws every curve of the family is held to.
 
+#[expect(clippy::op_ref, reason = "the reference operators are under test")]
 pub(crate) mod family;
 
 use crate::error::Error;
@@ -23,7 +24,7 @@ pub(crate) fn corpus(name: &str) -> Corpus {
 }
 
 /// The reference implementation's outcome for one vector.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Outcome {
   Point,
@@ -78,7 +79,7 @@ impl Outcome {
 }
 
 /// An output point, or the reason the reference implementation refuses.
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
 #[serde(untagged)]
 pub(crate) enum PointOutcome {
   Refused(Outcome),
@@ -86,7 +87,7 @@ pub(crate) enum PointOutcome {
 }
 
 /// One encoding and what reading it gives.
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
 pub(crate) struct ReadVector {
   #[serde(rename = "in")]
   pub(crate) input: String,
@@ -94,7 +95,7 @@ pub(crate) struct ReadVector {
 }
 
 /// One key, message and signature and whether they verify.
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
 pub(crate) struct VerifyVector {
   pub(crate) pk: String,
   pub(crate) msg: String,
@@ -103,7 +104,7 @@ pub(crate) struct VerifyVector {
 }
 
 /// Keys that signed one message, a signature and whether they verify.
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
 pub(crate) struct SameVector {
   pub(crate) pks: Vec<String>,
   pub(crate) msg: String,
@@ -113,7 +114,7 @@ pub(crate) struct SameVector {
 
 /// Keys that each signed their own message, a signature and whether they
 /// verify.
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
 pub(crate) struct DistinctVector {
   pub(crate) pks: Vec<String>,
   pub(crate) msgs: Vec<String>,
@@ -122,7 +123,7 @@ pub(crate) struct DistinctVector {
 }
 
 /// One key, its `m_pop` and a proof and whether they verify.
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
 pub(crate) struct PossessionVector {
   pub(crate) pk: String,
   pub(crate) m_pop: String,
@@ -131,7 +132,7 @@ pub(crate) struct PossessionVector {
 }
 
 /// A verification vector, an id and the public key share.
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
 pub(crate) struct ShareVector {
   pub(crate) vvec: Vec<String>,
   pub(crate) id: String,
@@ -139,7 +140,7 @@ pub(crate) struct ShareVector {
 }
 
 /// Signature shares at their ids and what recovery gives.
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
 pub(crate) struct RecoverVector {
   pub(crate) ids: Vec<String>,
   pub(crate) sigs: Vec<String>,
@@ -147,14 +148,14 @@ pub(crate) struct RecoverVector {
 }
 
 /// A message and the encoding of its point.
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
 pub(crate) struct HashVector {
   pub(crate) msg: String,
   pub(crate) out: String,
 }
 
 /// A point of the twist outside G2 and its sum with the generator.
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
 pub(crate) struct SignVector {
   #[serde(rename = "in")]
   pub(crate) input: String,
@@ -188,7 +189,7 @@ pub(crate) fn read_pks<P: Bls24Params>(hexes: &[String]) -> Result<Vec<PublicKey
 }
 
 /// A multiple of the generators in another implementation.
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
 pub(crate) struct MulVector {
   pub(crate) k: String,
   pub(crate) g1: [String; 2],
@@ -196,7 +197,7 @@ pub(crate) struct MulVector {
 }
 
 /// The trace of a pairing in kamel78, and of its cube.
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
 pub(crate) struct TraceVector {
   pub(crate) a: u64,
   pub(crate) b: u64,

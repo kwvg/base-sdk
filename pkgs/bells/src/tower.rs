@@ -14,16 +14,16 @@ use crate::field::{Quadratic, QuadraticConfig, SignedField};
 use crate::macros::impl_field_ops;
 use crate::params::Bls24Params;
 
-use core::fmt::Debug;
-use core::marker::PhantomData;
-use core::ops::{Add, Mul, Neg, Sub};
-
 use ff::Field;
 use rand_core::TryRng;
 use subtle::{Choice, ConditionallySelectable, ConstantTimeEq, CtOption};
 
+use core::fmt::Debug;
+use core::marker::PhantomData;
+use core::ops::{Add, Mul, Neg, Sub};
+
 /// `Fp2` over the base field of `P`.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub struct Fp2Config<P>(PhantomData<P>);
 
 impl<P: Bls24Params> QuadraticConfig for Fp2Config<P> {
@@ -37,7 +37,7 @@ impl<P: Bls24Params> QuadraticConfig for Fp2Config<P> {
 pub type Fp2<P> = Quadratic<Fp2Config<P>>;
 
 /// `Fp4` over `Fp2` of `P`.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub struct Fp4Config<P>(PhantomData<P>);
 
 impl<P: Bls24Params> QuadraticConfig for Fp4Config<P> {
@@ -90,7 +90,7 @@ pub(crate) fn frobenius_w_powers<P: Bls24Params>() -> [Fp4<P>; 6] {
 }
 
 /// The element `c0 + c1 * s + c2 * s^2` of `Fp12`.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub struct Fp12<P: Bls24Params> {
   pub(crate) c0: Fp4<P>,
   pub(crate) c1: Fp4<P>,
@@ -205,9 +205,10 @@ impl<P: Bls24Params> Field for Fp12<P> {
     norm.invert().map(|inverse| Self::new(t0, t1, t2).mul_by_fp4(inverse))
   }
 
-  /// No square root is taken in `Fp12`.
-  fn sqrt_ratio(_num: &Self, _div: &Self) -> (Choice, Self) {
-    (Choice::from(0), Self::ZERO)
+  /// No square root is taken in `Fp12`, so only zero over anything is known
+  /// to be a square.
+  fn sqrt_ratio(num: &Self, _div: &Self) -> (Choice, Self) {
+    (num.is_zero(), Self::ZERO)
   }
 }
 
@@ -223,7 +224,7 @@ impl<P: Bls24Params> SignedField for Fp12<P> {
 }
 
 /// `Fp24` over `Fp12` of `P`.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub struct Fp24Config<P>(PhantomData<P>);
 
 impl<P: Bls24Params> QuadraticConfig for Fp24Config<P> {

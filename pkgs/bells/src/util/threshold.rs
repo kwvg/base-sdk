@@ -124,11 +124,20 @@ pub fn eval_poly<G: Group>(coeffs: &[G], x: &G::Scalar) -> G {
 
 /// Returns `coeffs[0] + coeffs[1] * x + coeffs[2] * x^2 + ...` by Horner's
 /// method, zero for no coefficients.
-pub fn eval_poly_scalar<F: Field>(coeffs: &[F], x: &F) -> F {
+///
+/// The coefficients may be secret, so each accumulator is wiped as the next
+/// replaces it.
+pub fn eval_poly_scalar<F: Field + Zeroize>(coeffs: &[F], x: &F) -> F {
   let Some((highest, lower)) = coeffs.split_last() else {
     return F::ZERO;
   };
-  lower.iter().rev().fold(*highest, |acc, coeff| acc * x + coeff)
+  let mut acc = *highest;
+  for coeff in lower.iter().rev() {
+    let mut next = acc * x + coeff;
+    core::mem::swap(&mut acc, &mut next);
+    next.zeroize();
+  }
+  acc
 }
 
 #[cfg(test)]

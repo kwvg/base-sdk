@@ -21,7 +21,7 @@ use core::fmt::{Debug, Formatter, Result as FmtResult};
 use core::ops::{Add, Mul, Neg, Sub};
 
 /// A field whose elements decoders compare with their negatives.
-pub trait SignedField: Field {
+pub trait SignedField: Field + core::hash::Hash {
   /// `1 / 2`
   const ONE_HALF: Self;
 
@@ -33,7 +33,7 @@ pub trait SignedField: Field {
 }
 
 /// Names the base field and the non-residue of a quadratic extension.
-pub trait QuadraticConfig: 'static + Copy + Debug + Default + Eq + Send + Sync {
+pub trait QuadraticConfig: 'static + Copy + Debug + Default + Eq + core::hash::Hash + Send + Sync {
   type Base: SignedField;
 
   /// Returns `a` times the element whose square root the extension adjoins.
@@ -42,7 +42,7 @@ pub trait QuadraticConfig: 'static + Copy + Debug + Default + Eq + Send + Sync {
 
 /// The element `c0 + c1 * j` of a quadratic extension, where `j^2` is the
 /// non-residue.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub struct Quadratic<C: QuadraticConfig> {
   pub(crate) c0: C::Base,
   pub(crate) c1: C::Base,
@@ -148,10 +148,14 @@ impl<C: QuadraticConfig> Field for Quadratic<C> {
   }
 
   /// Square roots of an extension are taken of public values only, the
-  /// coordinates of encoded points, so this one branches on its input.
+  /// coordinates of encoded points, so this one branches on its input. For no
+  /// square it gives zero, not the root of a non-square multiple.
   fn sqrt_ratio(num: &Self, div: &Self) -> (Choice, Self) {
+    if bool::from(num.is_zero()) {
+      return (Choice::from(1), Self::ZERO);
+    }
     let Some(ratio) = Option::<Self>::from(div.invert()).map(|inverse| *num * inverse) else {
-      return (Choice::from(u8::from(bool::from(num.is_zero()))), Self::ZERO);
+      return (Choice::from(0), Self::ZERO);
     };
     match sqrt_vartime(&ratio) {
       Some(root) => (Choice::from(1), root),
@@ -240,6 +244,12 @@ impl<M: FpParams<L>, const L: usize> Fp<M, L> {
   }
 }
 
+impl<M: FpParams<L>, const L: usize> core::hash::Hash for Fp<M, L> {
+  fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
+    self.to_uint().as_words().hash(state);
+  }
+}
+
 impl<M: FpParams<L>, const L: usize> Debug for Fp<M, L> {
   fn fmt(&self, f: &mut Formatter<'_>) -> FmtResult {
     write!(f, "Fp(0x{:x})", self.to_uint())
@@ -317,12 +327,15 @@ impl<M: FpParams<L>, const L: usize> Field for Fp<M, L> {
     CtOption::new(Self(inverse.unwrap_or(ConstMontyForm::ZERO)), inverse.is_some().into())
   }
 
-  /// Gives `(0, 0)` where `num / div` is no square or `div` is zero.
+  /// As `ff` specifies, with `-1` as the non-square `ff` calls `G_S`, since
+  /// `p = 3 mod 4`.
   fn sqrt_ratio(num: &Self, div: &Self) -> (Choice, Self) {
     let inverse = div.invert();
-    let root = (*num * inverse.unwrap_or(Self::ZERO)).sqrt();
-    let is_square = inverse.is_some() & root.is_some();
-    (is_square, root.unwrap_or(Self::ZERO))
+    let ratio = *num * inverse.unwrap_or(Self::ZERO);
+    let root = ratio.sqrt();
+    let other = (-ratio).sqrt().unwrap_or(Self::ZERO);
+    let is_square = (inverse.is_some() & root.is_some()) | num.is_zero();
+    (is_square, Self::conditional_select(&other, &root.unwrap_or(Self::ZERO), root.is_some()))
   }
 
   fn sqrt(&self) -> CtOption<Self> {
@@ -408,14 +421,22 @@ pub struct Fr<M: FrParams<L>, const L: usize, const N: usize>(ConstMontyForm<M, 
 impl<M: FrParams<L>, const L: usize, const N: usize> Fr<M, L, N> {
   const MODULUS: Uint<L> = *M::PARAMS.modulus().as_ref();
 
-  /// The 2-adicity of `r - 1`.
-  const TWO_ADICITY: u32 = Self::MODULUS.wrapping_sub(&Uint::ONE).trailing_zeros_vartime();
+  /// The 2-adicity of `r - 1`, below 64 so `2^s` fits one word.
+  const TWO_ADICITY: u32 = {
+    let s = Self::MODULUS.wrapping_sub(&Uint::ONE).trailing_zeros_vartime();
+    assert!(s < 64, "the 2-adicity of r - 1 fits one word");
+    assert!(Self::MODULUS.bit_width_vartime() <= 512, "the order has at most 512 bits");
+    s
+  };
 
   /// `t` of `r - 1 = 2^s * t`.
   const T: Uint<L> = Self::MODULUS.wrapping_sub(&Uint::ONE).shr_vartime(Self::TWO_ADICITY);
 
   /// `(t - 1) / 2`, which Tonelli-Shanks raises to.
   const T_MINUS_ONE_HALF: Uint<L> = Self::T.wrapping_sub(&Uint::ONE).shr_vartime(1);
+
+  /// `r - 2`, the exponent of the inverse.
+  const INVERSE_EXPONENT: Uint<L> = Self::MODULUS.wrapping_sub(&Uint::from_u64(2));
 
   const GENERATOR_FORM: ConstMontyForm<M, L> = ConstMontyForm::new(&Uint::from_u64(M::GENERATOR));
 
@@ -525,9 +546,9 @@ impl<M: FrParams<L>, const L: usize, const N: usize> Field for Fr<M, L, N> {
     Self(self.0.double())
   }
 
+  /// The power to `r - 2`, which leaves no inverse behind in a local.
   fn invert(&self) -> CtOption<Self> {
-    let inverse = self.0.invert();
-    CtOption::new(Self(inverse.unwrap_or(ConstMontyForm::ZERO)), inverse.is_some().into())
+    CtOption::new(Self(self.0.pow(&Self::INVERSE_EXPONENT)), !self.is_zero())
   }
 
   fn sqrt_ratio(num: &Self, div: &Self) -> (Choice, Self) {
@@ -565,9 +586,11 @@ impl<M: FrParams<L>, const L: usize, const N: usize> PrimeField for Fr<M, L, N> 
     let mut words = [0u8; 512];
     let words = &mut words[..Uint::<L>::BYTES];
     words[Uint::<L>::BYTES - N..].copy_from_slice(&repr.0);
-    let value = Uint::<L>::from_be_slice(words);
+    let mut value = Uint::<L>::from_be_slice(words);
     words.zeroize();
-    CtOption::new(Self::from_uint(&value), Self::MODULUS.ct_gt(&value))
+    let scalar = CtOption::new(Self::from_uint(&value), Self::MODULUS.ct_gt(&value));
+    value.zeroize();
+    scalar
   }
 
   fn to_repr(&self) -> Self::Repr {
@@ -594,18 +617,28 @@ impl<M: FrParams<L>, const L: usize, const N: usize> ScalarField for Fr<M, L, N>
       let mut padded = [0u8; 512];
       let words = &mut padded[..Uint::<L>::BYTES];
       words[Uint::<L>::BYTES - chunk.len()..].copy_from_slice(chunk);
-      let scalar = Self::from_uint(&Uint::<L>::from_be_slice(words));
+      let mut value = Uint::<L>::from_be_slice(words);
+      let scalar = Self::from_uint(&value);
       words.zeroize();
+      value.zeroize();
       scalar
     };
-    rest
-      .chunks(chunk_len)
-      .fold(read(first), |acc, chunk| acc * shift + read(chunk))
+    let mut acc = read(first);
+    for chunk in rest.chunks(chunk_len) {
+      let mut part = read(chunk);
+      let mut next = acc * shift + part;
+      core::mem::swap(&mut acc, &mut next);
+      next.zeroize();
+      part.zeroize();
+    }
+    acc
   }
 
   fn write_be_bytes(&self, out: &mut [u8]) {
-    let mut encoded = self.to_uint().to_be_bytes();
+    let mut value = self.to_uint();
+    let mut encoded = value.to_be_bytes();
     out.copy_from_slice(&encoded.as_ref()[Uint::<L>::BYTES - N..]);
     encoded.zeroize();
+    value.zeroize();
   }
 }

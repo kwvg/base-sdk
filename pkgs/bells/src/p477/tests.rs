@@ -23,6 +23,9 @@ use rstest::rstest;
 #[case::scheme(family::scheme_round_trips::<Params>)]
 #[case::scalars(family::scalar_field_constants::<Params>)]
 #[case::vsss(family::vsss_feldman::<Params>)]
+#[case::group_operators(family::group_operators::<Params>)]
+#[case::field_operators(family::field_operators::<Params>)]
+#[case::refusals(family::scheme_refusals::<Params>)]
 fn laws_of_the_family(#[case] law: fn()) {
   law();
 }

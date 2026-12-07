@@ -290,14 +290,15 @@ where
   assert_eq!(SecretKey::<P>::from_bytes(&sks[0].to_bytes()).unwrap(), sks[0]);
   assert_eq!(Signature::from_bytes(&sig.to_bytes()), Ok(sig));
 
-  let pop = sks[1].prove_possession(pks[1].to_bytes().as_ref());
-  assert_eq!(pks[1].verify_possession(pks[1].to_bytes().as_ref(), &pop), Ok(()));
+  let pop = sks[1].prove_possession();
+  assert_eq!(pks[1].verify_possession(&pop), Ok(()));
+  assert_eq!(pks[0].verify_possession(&pop), Err(crate::error::Error::VerifyFailed));
 
   let sigs: Vec<Signature<P>> = sks.iter().map(|sk| sk.sign(message)).collect();
   let refs: Vec<&Signature<P>> = sigs.iter().collect();
   let pk_refs: Vec<&PublicKey<P>> = pks.iter().collect();
   assert_eq!(
-    Signature::aggregate(&refs).fast_aggregate_verify(message, &pk_refs),
+    Signature::aggregate(&refs).unwrap().fast_aggregate_verify(message, &pk_refs),
     Ok(())
   );
 
@@ -305,7 +306,7 @@ where
   let distinct: Vec<Signature<P>> = sks.iter().zip(messages).map(|(sk, m)| sk.sign(m)).collect();
   let refs: Vec<&Signature<P>> = distinct.iter().collect();
   assert_eq!(
-    Signature::aggregate(&refs).aggregate_verify(&messages, &pk_refs),
+    Signature::aggregate(&refs).unwrap().aggregate_verify(&messages, &pk_refs),
     Ok(())
   );
 
@@ -346,6 +347,19 @@ pub(crate) fn scalar_field_constants<P: Bls24Params>() {
   assert!(bool::from(P::Fr::MULTIPLICATIVE_GENERATOR.sqrt().is_none()));
 }
 
+/// Records the bytes a value hashes, so two values compare by what they feed.
+struct ByteHasher(Vec<u8>);
+
+impl core::hash::Hasher for ByteHasher {
+  fn finish(&self) -> u64 {
+    0
+  }
+
+  fn write(&mut self, bytes: &[u8]) {
+    self.0.extend_from_slice(bytes);
+  }
+}
+
 /// A fixed stream of bytes, for tests that need a `CryptoRng`.
 pub(crate) struct TestRng(u64);
 
@@ -376,7 +390,7 @@ impl rand_core::TryRng for TestRng {
 
 impl rand_core::TryCryptoRng for TestRng {}
 
-/// vsss-rs takes the scalar field and G2 as they are: a Feldman split of a
+/// vsss-rs takes the scalar field and G2 as they are. A Feldman split of a
 /// secret key verifies against the public key and recombines.
 pub(crate) fn vsss_feldman<P: Bls24Params>()
 where
@@ -400,4 +414,162 @@ where
   let commitments = FeldmanVerifierSet::<Share<P::Fr>, ShareVerifierGroup<G2<P>>>::verifiers(set);
   assert_eq!(*generator, G2::<P>::generator());
   assert_eq!(*commitments[0], G2::<P>::generator() * secret.0);
+}
+
+/// The group operators agree with one another, by value and by reference.
+pub(crate) fn group_operators<P: Bls24Params>()
+where
+  G1<P>: Group<Scalar = P::Fr>,
+  G2<P>: Group<Scalar = P::Fr>,
+{
+  fn check<G>(three: G::Scalar)
+  where
+    G: Group + core::fmt::Debug + core::hash::Hash + subtle::ConditionallySelectable + subtle::ConstantTimeEq,
+  {
+    let g = G::generator();
+    let mut rng = TestRng(7);
+    let random = G::try_random(&mut rng).unwrap();
+    assert_eq!(g + &g, g.double());
+    assert_eq!(g - &g, G::identity());
+    let mut sum = g;
+    sum += g;
+    sum += &g;
+    assert_eq!(sum, g * three);
+    sum -= g;
+    sum -= &g;
+    assert_eq!(sum, g);
+    let mut product = g;
+    product *= three;
+    product *= &three;
+    assert_eq!(product, g * three * three);
+    assert_eq!(g * &three, g * three);
+    assert_eq!([g, g, g].into_iter().sum::<G>(), g * three);
+    assert_eq!([g, g, g].iter().sum::<G>(), g * three);
+    assert_eq!(G::mul_by_generator(&three), g * three);
+    assert!(bool::from(G::identity().is_identity()) && !bool::from(g.is_identity()));
+    assert_eq!(G::conditional_select(&g, &random, subtle::Choice::from(1)), random);
+    assert!(bool::from(g.ct_eq(&g)) && !bool::from(g.ct_eq(&random)));
+    assert!(!alloc::format!("{g:?}").is_empty());
+    // One point in two projective forms feeds a hasher the same bytes.
+    let hash = |point: &G| {
+      let mut hasher = ByteHasher(Vec::new());
+      point.hash(&mut hasher);
+      hasher.0
+    };
+    assert_eq!(hash(&(g + g + g)), hash(&(g * three)));
+  }
+  check::<G1<P>>(P::Fr::from(3));
+  check::<G2<P>>(P::Fr::from(3));
+}
+
+/// The field operators agree with one another, and `ff`'s helpers hold.
+pub(crate) fn field_operators<P: Bls24Params>() {
+  fn check<F: Field + core::fmt::Debug>(elements: &[F]) {
+    let [a, b] = [elements[0], elements[1]];
+    let mut rng = TestRng(9);
+    let _ = F::try_random(&mut rng).unwrap();
+    assert_eq!(a + &b, a + b);
+    assert_eq!(a - &b, a - b);
+    assert_eq!(a * &b, a * b);
+    let mut c = a;
+    c += b;
+    c += &b;
+    c -= b;
+    c -= &b;
+    c *= b;
+    c *= &b;
+    assert_eq!(c, a * b * b);
+    assert_eq!([a, b].into_iter().sum::<F>(), a + b);
+    assert_eq!([a, b].iter().sum::<F>(), a + b);
+    assert_eq!([a, b].into_iter().product::<F>(), a * b);
+    assert_eq!([a, b].iter().product::<F>(), a * b);
+    assert_eq!(F::conditional_select(&a, &b, subtle::Choice::from(1)), b);
+    assert!(!alloc::format!("{a:?}").is_empty());
+  }
+  let fp4 = sample_fp4::<P>(4);
+  check(&sample_fp::<P>(2));
+  check(&[fp4[0].c0, fp4[1].c0]);
+  check(&fp4);
+  check(&[Fp12::new(fp4[0], fp4[1], fp4[2]), Fp12::new(fp4[3], fp4[2], fp4[1])]);
+  check(&sample_fp24::<P>(2));
+  check(&[P::Fr::from(5), P::Fr::from(11)]);
+
+  // `sqrt_ratio` of a square, of no square and over zero.
+  for a in sample_fp4::<P>(4).into_iter().chain([Fp4::from_coefficients([P::Fp::ONE; 4])]) {
+    let (is_square, root) = Fp4::<P>::sqrt_ratio(&a.square(), &Fp4::ONE);
+    assert!(bool::from(is_square) && (root == a || root == -a));
+    let (over_zero, _) = Fp4::<P>::sqrt_ratio(&a, &Fp4::ZERO);
+    assert!(!bool::from(over_zero));
+  }
+  let a = sample_fp::<P>(1)[0];
+  assert!(bool::from(P::Fp::sqrt_ratio(&a.square(), &P::Fp::ONE).0));
+  assert!(!bool::from(P::Fp::sqrt_ratio(&-a.square(), &P::Fp::ONE).0));
+  assert!(!bool::from(P::Fp::sqrt_ratio(&a, &P::Fp::ZERO).0));
+  // An element of the base field is a square in `Fp2`, as `x` or `x * u`.
+  for a in [a, -a.square()] {
+    let lifted = Fp2::<P>::new(a, P::Fp::ZERO);
+    assert_eq!(lifted.sqrt().unwrap().square(), lifted);
+  }
+  assert!(!bool::from(Fp12::<P>::sqrt_ratio(&Fp12::ONE, &Fp12::ONE).0));
+  let (fr_square, _) = P::Fr::sqrt_ratio(&P::Fr::from(4), &P::Fr::ONE);
+  assert!(bool::from(fr_square));
+  assert_eq!(alloc::format!("{:?}", P::Fr::from(5)), "Fr(..)");
+  assert_eq!(P::Fr::from_u128(1 << 70), P::Fr::from(1 << 35).square());
+  assert!(bool::from(P::Fr::from(3).is_odd()));
+  assert!(bool::from(P::Fp::from_be_bytes(&[0; 3]).is_none()));
+}
+
+/// The scheme refuses what it cannot check, with the error the docs name.
+pub(crate) fn scheme_refusals<P: Bls24Params>()
+where
+  G1<P>: Group<Scalar = P::Fr>,
+  G2<P>: Group<Scalar = P::Fr>,
+{
+  use crate::error::Error;
+  assert_eq!(SecretKey::<P>::key_gen(&[0; 31], b"").unwrap_err(), Error::KeyMaterialTooShort);
+  let width = <P::Fr as crate::params::ScalarField>::BYTES;
+  assert_eq!(SecretKey::<P>::from_bytes(&[1]).unwrap_err(), Error::InvalidSecretKey);
+  assert_eq!(SecretKey::<P>::from_bytes(&vec![0; width]).unwrap_err(), Error::InvalidSecretKey);
+  assert_eq!(SecretKey::<P>::from_bytes(&vec![0xff; width]).unwrap_err(), Error::InvalidSecretKey);
+
+  let sk = SecretKey::<P>::key_gen(&[3; 32], b"info").unwrap();
+  assert_eq!(alloc::format!("{sk:?}"), "SecretKey(..)");
+  let pk = sk.public_key();
+  let sig = sk.sign(b"m");
+  assert_eq!(PublicKey::<P>::aggregate(&[]), Err(Error::EmptyInput));
+  assert_eq!(Signature::<P>::aggregate(&[]), Err(Error::EmptyInput));
+  let infinity_pk = PublicKey::aggregate(&[&pk, &PublicKey(-pk.0)]).unwrap();
+  let infinity_sig = Signature::aggregate(&[&sig, &Signature(-sig.0)]).unwrap();
+  assert!(infinity_pk.as_point().is_infinity() && infinity_sig.as_point().is_infinity());
+  assert_eq!(infinity_pk.verify(b"m", &sig), Err(Error::PointAtInfinity));
+  assert_eq!(pk.verify(b"m", &infinity_sig), Err(Error::PointAtInfinity));
+  assert_eq!(pk.verify_possession(&infinity_sig), Err(Error::PointAtInfinity));
+  assert_eq!(pk.verify_possession(&sig), Err(Error::VerifyFailed));
+  assert!(!infinity_pk.is_valid() && pk.is_valid());
+
+  assert_eq!(sig.fast_aggregate_verify(b"m", &[]), Err(Error::EmptyInput));
+  assert_eq!(sig.fast_aggregate_verify(b"m", &[&pk, &infinity_pk]), Err(Error::PointAtInfinity));
+  assert_eq!(sig.fast_aggregate_verify(b"m", &[&pk, &PublicKey(-pk.0)]), Err(Error::PointAtInfinity));
+  assert_eq!(sig.aggregate_verify(&[], &[]), Err(Error::EmptyInput));
+  assert_eq!(SecretKey::<P>::from_bytes(&sk.to_bytes()), Ok(sk.clone()));
+  assert_eq!(sig.aggregate_verify(&[b"m"], &[&pk, &pk]), Err(Error::CountMismatch));
+  // Under proofs of possession a message may repeat.
+  let twice = Signature::aggregate(&[&sig, &sig]).unwrap();
+  assert_eq!(twice.aggregate_verify(&[b"m", b"m"], &[&pk, &pk]), Ok(()));
+  assert_eq!(infinity_sig.aggregate_verify(&[b"m"], &[&pk]), Err(Error::PointAtInfinity));
+
+  assert_eq!(Signature::<P>::recover(&[]), Err(Error::InsufficientShares));
+  assert_eq!(Signature::recover(&[(P::Fr::ONE, sig)]), Err(Error::InsufficientShares));
+  let two = P::Fr::from(2);
+  assert_eq!(Signature::recover(&[(P::Fr::ONE, sig), (two, infinity_sig)]), Err(Error::PointAtInfinity));
+  assert_eq!(Signature::recover(&[(P::Fr::ZERO, sig), (two, sig)]), Err(Error::ZeroShareId));
+  assert_eq!(Signature::recover(&[(P::Fr::ONE, sig), (P::Fr::ONE, sig)]), Err(Error::DuplicateShareId));
+  // Shares on the line through zero, `f(x) = x * sig`, recover infinity.
+  let thrice = Signature(sig.0 + sig.0.double());
+  assert_eq!(Signature::recover(&[(P::Fr::ONE, sig), (two, thrice)]), Ok(Signature(-sig.0)));
+  let line = Signature(sig.0.double());
+  assert_eq!(Signature::recover(&[(P::Fr::ONE, sig), (two, line)]), Err(Error::PointAtInfinity));
+  assert_eq!(PublicKey::<P>::derive_share(&[&pk], &P::Fr::ONE), Err(Error::InsufficientShares));
+  assert_eq!(PublicKey::derive_share(&[&pk, &pk], &P::Fr::ZERO), Err(Error::ZeroShareId));
+  assert_eq!(PublicKey::derive_share(&[&pk, &PublicKey(-pk.0)], &P::Fr::ONE), Err(Error::PointAtInfinity));
 }

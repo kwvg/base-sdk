@@ -101,7 +101,7 @@ pub(crate) use impl_field_ops;
 macro_rules! impl_group {
   ($(#[$doc:meta])* $name:ident, $curve:ident, $repr:ident) => {
     $(#[$doc])*
-    #[derive(Clone, Copy, Default, Eq, PartialEq)]
+    #[derive(Clone, Copy, Default, Eq, Hash, PartialEq)]
     pub struct $name<P: Bls24Params>(pub(crate) Projective<$curve<P>>);
 
     impl<P: Bls24Params> $name<P> {
@@ -138,6 +138,10 @@ macro_rules! impl_group {
       }
 
       /// Reads a point of the curve, which need not be in the group.
+      ///
+      /// The sum of two such points whose difference has order 2 is wrong, as
+      /// the complete formulas hold only off that case. Add points of the
+      /// group only.
       ///
       /// # Errors
       ///

@@ -66,10 +66,15 @@ fn read_flags(bytes: &[u8]) -> Result<Option<bool>, Error> {
 /// Returns the point of the curve with this abscissa and this choice of
 /// ordinate. The point need not be in the group of order `r`.
 ///
-/// An ordinate of zero is taken with either choice. Its point has order 2,
+/// An ordinate of zero takes the clear sign bit only. Its point has order 2,
 /// which no group of order `r` has.
 pub(crate) fn point_from_x<C: CurveSpec>(x: C::Base, larger_y: bool) -> Result<Projective<C>, Error> {
   let y = Option::<C::Base>::from((x.square() * x + C::b()).sqrt()).ok_or(Error::NotOnCurve)?;
+  // Zero is not the larger of itself and its negative, so its sign bit is
+  // clear, appendix C of the pairing-friendly curves draft.
+  if larger_y && bool::from(y.is_zero()) {
+    return Err(Error::ZeroWithSign);
+  }
   if bool::from(y.is_larger_than_negative()) == larger_y {
     Ok(Projective::from_affine(x, y))
   } else {

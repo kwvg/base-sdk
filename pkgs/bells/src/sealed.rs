@@ -6,5 +6,5 @@
 
 //! A supertrait no type outside this crate can implement.
 
-/// Sealing [`crate::params::Bls24Params`]: only the curves of this crate run.
+/// Seals [`crate::params::Bls24Params`], so only the curves of this crate run.
 pub trait Sealed {}

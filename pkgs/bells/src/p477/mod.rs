@@ -4,11 +4,8 @@
 // See the accompanying file LICENSE or https://opensource.org/license/MIT
 //
 
-//! BLS24-477, the seed `u = -0xdfff80000080`.
-//!
-//! A curve of the 192-bit short-list before the newer number field sieve
-//! estimates, with G2 on the M-type twist. Messages hash to G1 by SvdW over
-//! SHA-384.
+//! BLS24-477.
+#![doc = include_str!("README.md")]
 
 mod consts;
 #[cfg(test)]
@@ -21,7 +18,7 @@ use crate::util::Repr;
 pub use consts::{Fp, Fr};
 
 /// The parameters of BLS24-477.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub struct Params;
 
 impl crate::sealed::Sealed for Params {}
@@ -44,13 +41,12 @@ impl Bls24Params for Params {
   const FROBENIUS_W: [Fp; 4] = consts::FROBENIUS_W;
 
   type Hash = sha2::Sha384;
-  type KeyGenHash = sha2::Sha384;
   const SECURITY_BITS: usize = 192;
   const MAP: MapToCurve<Fp> = MapToCurve::Svdw {
     z: consts::SVDW_Z,
     c3: consts::SVDW_C3,
   };
-  const SIG_DST: &'static [u8] = b"BLS_SIG_BLS24477G1_XMD:SHA-384_SVDW_RO_NUL_";
+  const SIG_DST: &'static [u8] = b"BLS_SIG_BLS24477G1_XMD:SHA-384_SVDW_RO_POP_";
   const POP_DST: &'static [u8] = b"BLS_POP_BLS24477G1_XMD:SHA-384_SVDW_RO_POP_";
 }
 

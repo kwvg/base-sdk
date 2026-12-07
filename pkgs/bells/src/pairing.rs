@@ -18,7 +18,7 @@ use ff::Field;
 /// A line through points of the twist, as its factors of the point of G1's
 /// ordinate and abscissa, and its constant. Lines are scaled by factors in
 /// `Fp4`, which the final exponentiation takes to one.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 struct Line<P: Bls24Params> {
   for_y: Fp4<P>,
   for_x: Fp4<P>,
@@ -26,7 +26,7 @@ struct Line<P: Bls24Params> {
 }
 
 /// A point `(x / z, y / z)` of the twist.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 struct Running<P: Bls24Params> {
   x: Fp4<P>,
   y: Fp4<P>,
@@ -91,6 +91,7 @@ fn mul_by_line<P: Bls24Params>(f: Fp24<P>, line: &Line<P>, point: &Affine<P::Fp>
 }
 
 /// A pair of the loop, with its running point.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 struct Pair<P: Bls24Params> {
   g1: Affine<P::Fp>,
   g2: Affine<Fp4<P>>,

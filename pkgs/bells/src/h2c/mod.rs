@@ -16,7 +16,7 @@ use crate::params::{BaseField, Bls24Params};
 pub(crate) use expand::expand_message_xmd;
 
 /// The map of a suite from the base field to the curve.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum MapToCurve<F> {
   /// Shallue-van de Woestijne, with `Z` and the even square root `c3` of
   /// `-3 * Z^2 * g(Z)`.

@@ -13,14 +13,14 @@
 use crate::field::SignedField;
 use crate::params::{naf, ScalarField};
 
-use core::fmt::Debug;
-
 use ff::{Field, PrimeField};
 use subtle::{Choice, ConditionallySelectable, ConstantTimeEq};
 use zeroize::Zeroize;
 
+use core::fmt::Debug;
+
 /// A curve `y^2 = x^3 + b` and the scalars that multiply its points.
-pub trait CurveSpec: 'static + Copy + Debug + Default + Eq + Send + Sync {
+pub trait CurveSpec: 'static + Copy + Debug + Default + Eq + core::hash::Hash + Send + Sync {
   type Base: SignedField;
   type Scalar: ScalarField;
 
@@ -37,7 +37,7 @@ pub struct Projective<C: CurveSpec> {
 }
 
 /// Coordinates of a point other than the point at infinity.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct Affine<F> {
   pub(crate) x: F,
   pub(crate) y: F,
@@ -209,5 +209,12 @@ impl<C: CurveSpec> Eq for Projective<C> {}
 impl<C: CurveSpec> Default for Projective<C> {
   fn default() -> Self {
     Self::IDENTITY
+  }
+}
+
+impl<C: CurveSpec> core::hash::Hash for Projective<C> {
+  /// Hashes the coordinates, which one point has however it is scaled.
+  fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
+    self.affine().hash(state);
   }
 }

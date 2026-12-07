@@ -10,13 +10,13 @@ use crate::field::SignedField;
 use crate::h2c::MapToCurve;
 use crate::prelude::*;
 
-use core::fmt::Debug;
-
 use digest::block_api::BlockSizeUser;
 use digest::Digest;
 use ff::PrimeField;
 use subtle::{Choice, CtOption};
 use zeroize::Zeroize;
+
+use core::fmt::Debug;
 
 /// Which sextic twist carries G2.
 ///
@@ -78,7 +78,9 @@ impl<T: Copy + Default + Send + Sync + 'static + AsRef<[u8]> + AsMut<[u8]> + Deb
 /// seed `u`. Every curve here also has `p = 3 mod 4`, `Fp2 = Fp[u] / (u^2 + 1)`
 /// and `Fp4 = Fp2[v] / (v^2 - (1 + u))`, which `contrib/gen_consts.py` checks
 /// before it writes a curve's constants.
-pub trait Bls24Params: 'static + Copy + Debug + Default + Eq + Send + Sync + crate::sealed::Sealed {
+pub trait Bls24Params:
+  'static + Copy + Debug + Default + Eq + core::hash::Hash + Send + Sync + crate::sealed::Sealed
+{
   /// The base field.
   type Fp: BaseField;
   /// The scalar field, of the group order `r`.
@@ -114,10 +116,8 @@ pub trait Bls24Params: 'static + Copy + Debug + Default + Eq + Send + Sync + cra
   /// `w^(p - 1)`, an element of `Fp4`.
   const FROBENIUS_W: [Self::Fp; 4];
 
-  /// The hash of `expand_message_xmd`.
-  type Hash: Digest + BlockSizeUser;
-  /// The hash of KeyGen, whose output is at least `log2(r)` bits.
-  type KeyGenHash: Digest + BlockSizeUser + Clone + digest::block_api::EagerHash;
+  /// The suite's hash, of `expand_message_xmd` and of KeyGen.
+  type Hash: Digest + BlockSizeUser + Clone + digest::block_api::EagerHash;
   /// The security level `k` of `hash_to_field`.
   const SECURITY_BITS: usize;
   /// The map from the base field to the curve.

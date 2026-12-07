@@ -87,6 +87,7 @@ dependencies = [
  "ff",
  "group",
  "hkdf",
+ "hmac",
  "rand_core",
  "rstest",
  "serde",
