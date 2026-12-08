@@ -23,6 +23,11 @@ published test suite.
 | `bls_threshold.json5` | `gen_threshold.cpp` | ✅ | | |
 | `ecdh_secp256k1.json5` | _Not applicable_ | | | ✅ |
 | `ecdsa_envelope.json5` | _Not applicable_ | | ✅ | |
+| `mldsa_65_sign_seed.json5` | _Not applicable_ | | | ✅ |
+| `mldsa_65_verify.json5` | _Not applicable_ | | | ✅ |
+| `mlkem_768.json5` | _Not applicable_ | | | ✅ |
+| `mlkem_768_encaps.json5` | _Not applicable_ | | | ✅ |
+| `mlkem_768_keygen_seed.json5` | _Not applicable_ | | | ✅ |
 
 The programs here write the BLS corpora from libraries used by the release implementation. Each program prints its
 corpus on stdout.

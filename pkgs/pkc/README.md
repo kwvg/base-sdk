@@ -12,17 +12,22 @@
 # dash-pkc
 
 This crate supplies the curve primitives for signing, verifying and encrypting used by the Dash Base SDK for
-consensus-stable types, including
+consensus-stable types
 
-* Distinct byte bag and operative types to allow parsing _without_ pulling in crypto dependencies with native
+| Primitive  | Encryption     | Signing        | Encapsulation  |
+| ---------- | -------------- | -------------- | -------------- |
+| Curve25519 | Unsupported    | ✅ (Ed25519)   | Unsupported    |
+| secp256k1  | ✅ (static-static AES-256-CBC PKCS#7 with SHA256 DH) | ✅ | Unsupported |
+| BLS12-381  | ✅ (ephemeral-static AES-256-CBC with raw DH) | ✅ | Unsupported |
+| ML-DSA-65  | Not applicable | ✅ | Not applicable |
+| ML-KEM-768 | Unsupported | Not applicable | ✅ |
+
+The library additionally offers
+
+* Distinct byte bag and operative types to allow parsing _without_ pulling in crypto dependencies with native
   zeroization and constant-time comparison.
-* A bug-compatible implementation of the sunset BLS12-381 scheme used by the reference implementation (also known as
-  "legacy" or Chia scheme) and the current active (i.e. "basic") scheme.
-* Diffie-Hellman shared secrets over BLS12-381 and secp256k1, the legacy ephemeral-static AES-256-CBC encryption over
-  BLS12-381, and static-static AES-256-CBC encryption over secp256k1.
 * A consensus-compatible wrapper around secp256k1 with support for DER (en/de)coding, recoverable signatures and
   Bitcoin-derived compression semantics.
-* Scalar and point tweaks for BLS12-381 and secp256k1
 
 ## Usage
 
@@ -56,6 +61,8 @@ This crate is `#![no_std]` + `alloc` by default.
 | `ecdsa` | | Enables secp256k1 operations backed by [`rust-secp256k1`](https://docs.rs/secp256k1). Byte types are available without enabling this feature. |
 | `eddsa` | | Enables ed25519 operations backed by [`ed25519-dalek`](https://docs.rs/ed25519-dalek). Byte types are available without enabling this feature. |
 | `full` | | Enables all features and `std` support. |
+| `mldsa` | | Enables ML-DSA-65 ([FIPS 204](https://csrc.nist.gov/pubs/fips/204/final)) signatures backed by [`ml-dsa`](https://docs.rs/ml-dsa). Byte types are available without enabling this feature. |
+| `mlkem` | | Enables ML-KEM-768 ([FIPS 203](https://csrc.nist.gov/pubs/fips/203/final)) key encapsulation backed by [`ml-kem`](https://docs.rs/ml-kem). Byte types are available without enabling this feature. |
 | `portable` | | Disables optimizations that constrain CPU support for the target architecture. |
 | `serde` | | Enables support for encoding and decoding types using [`serde`](https://github.com/serde-rs/serde). Types serialized as their wire image also need `codec`. |
 
