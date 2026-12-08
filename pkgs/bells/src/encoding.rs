@@ -1,0 +1,100 @@
+//
+// Copyright (c) 2026-present, The Dash Core developers
+// SPDX-License-Identifier: MIT
+// See the accompanying file LICENSE or https://opensource.org/license/MIT
+//
+
+//! Compressed points of the pairing-friendly curves draft, sections 5.3 and
+//! 5.4.
+
+use crate::curve::{CurveSpec, Projective};
+use crate::error::Error;
+use crate::field::{Element, SignedField};
+
+const C_BIT: u8 = 0x80;
+const I_BIT: u8 = 0x40;
+const S_BIT: u8 = 0x20;
+const METADATA: u8 = 0xe0;
+
+/// A curve whose points this module encodes.
+pub trait EncodedCurve: CurveSpec {
+  /// Bytes of an encoded abscissa.
+  const X_BYTES: usize;
+
+  /// `OS2FE` of the abscissa, whose metadata bits are clear.
+  ///
+  /// # Errors
+  ///
+  /// Returns `CoordinateNotBelowModulus` when a coefficient is not below `p`.
+  fn read_x(bytes: &[u8]) -> Result<Self::Base, Error>;
+
+  /// Writes the abscissa, highest coefficient first.
+  fn write_x(x: &Self::Base, out: &mut [u8]);
+
+  /// Whether a point of the curve is in the group of order `r`. Its input is
+  /// public.
+  fn is_torsion_free(point: &Projective<Self>) -> bool;
+}
+
+/// Steps 6 and 7 of section 5.4, the point with abscissa `x` and ordinate of
+/// sign `s_bit`, which need not be in the group.
+pub(crate) fn lift_x<C: CurveSpec>(x: C::Base, s_bit: bool) -> Result<Projective<C>, Error> {
+  let y = Option::<C::Base>::from((x.square() * x + C::b()).sqrt()).ok_or(Error::NotOnCurve)?;
+  if bool::from(y.is_larger_than_negative()) == s_bit {
+    Ok(Projective::from_affine(x, y))
+  } else {
+    Ok(Projective::from_affine(x, -y))
+  }
+}
+
+/// `octets_to_point` of section 5.4 for the compressed form, the only one
+/// accepted. `bytes` holds `X_BYTES`.
+///
+/// # Errors
+///
+/// Returns `InvalidMetadata` for a forbidden combination of the metadata
+/// bits, `NotCompressed` for the uncompressed form, `InfinityNotZero` for the
+/// point at infinity with another bit set, `CoordinateNotBelowModulus` for a
+/// coefficient not below `p`, `NotOnCurve` when no point has the abscissa and
+/// `NotInSubgroup` for a point outside the group.
+pub(crate) fn decode<C: EncodedCurve>(bytes: &[u8]) -> Result<Projective<C>, Error> {
+  let mut body = [0u8; 512];
+  let body = &mut body[..C::X_BYTES];
+  body.copy_from_slice(bytes);
+  let m_byte = body[0] & METADATA;
+  if matches!(m_byte, 0x20 | 0x60 | 0xe0) {
+    return Err(Error::InvalidMetadata);
+  }
+  if m_byte & C_BIT == 0 {
+    return Err(Error::NotCompressed);
+  }
+  body[0] &= !METADATA;
+  if m_byte & I_BIT != 0 {
+    return if body.iter().all(|byte| *byte == 0) {
+      Ok(Projective::IDENTITY)
+    } else {
+      Err(Error::InfinityNotZero)
+    };
+  }
+  let point = lift_x(C::read_x(body)?, m_byte & S_BIT != 0)?;
+  if C::is_torsion_free(&point) {
+    Ok(point)
+  } else {
+    Err(Error::NotInSubgroup)
+  }
+}
+
+/// `point_to_octets` of section 5.3 in the compressed form. `out` holds
+/// `X_BYTES`.
+pub(crate) fn encode<C: EncodedCurve>(point: &Projective<C>, out: &mut [u8]) {
+  out.fill(0);
+  if let Some(affine) = point.affine() {
+    C::write_x(&affine.x, out);
+    if bool::from(affine.y.is_larger_than_negative()) {
+      out[0] |= S_BIT;
+    }
+  } else {
+    out[0] |= I_BIT;
+  }
+  out[0] |= C_BIT;
+}

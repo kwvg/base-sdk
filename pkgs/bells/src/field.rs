@@ -1,0 +1,659 @@
+//
+// Copyright (c) 2026-present, The Dash Core developers
+// SPDX-License-Identifier: MIT
+// See the accompanying file LICENSE or https://opensource.org/license/MIT
+//
+
+//! The base and scalar fields over crypto-bigint, and the quadratic extension.
+
+use crate::params::{BaseField, ScalarField};
+use crate::util::Repr;
+
+use crypto_bigint::modular::{ConstMontyForm, ConstMontyParams};
+use crypto_bigint::Uint;
+use ff::{Field, PrimeField};
+use rand_core::TryRng;
+use subtle::{Choice, ConditionallySelectable, ConstantTimeEq, ConstantTimeGreater, CtOption};
+use zeroize::Zeroize;
+
+use core::fmt::{Debug, Formatter, Result as FmtResult};
+use core::hash::Hash;
+use core::ops::{Add, Mul, Neg, Sub};
+
+/// An element of the base field or of one of its extensions.
+pub trait Element:
+  'static
+  + Copy
+  + Debug
+  + Default
+  + Eq
+  + Hash
+  + Send
+  + Sync
+  + ConditionallySelectable
+  + ConstantTimeEq
+  + Add<Output = Self>
+  + Sub<Output = Self>
+  + Mul<Output = Self>
+  + Neg<Output = Self>
+{
+  const ZERO: Self;
+  const ONE: Self;
+
+  fn invert(&self) -> CtOption<Self>;
+
+  fn square(&self) -> Self {
+    *self * *self
+  }
+
+  fn double(&self) -> Self {
+    *self + *self
+  }
+
+  fn is_zero(&self) -> Choice {
+    self.ct_eq(&Self::ZERO)
+  }
+
+  /// Returns the power to `exp`, given as words least significant first. The
+  /// steps taken depend on `exp`.
+  fn pow_vartime(&self, exp: &[u64]) -> Self {
+    let mut power = Self::ONE;
+    for word in exp.iter().rev() {
+      for bit in (0..64).rev() {
+        power = power.square();
+        if (word >> bit) & 1 == 1 {
+          power = power * *self;
+        }
+      }
+    }
+    power
+  }
+}
+
+/// A field with square roots, whose elements encodings compare with their
+/// negatives.
+pub trait SignedField: Element {
+  /// `1 / 2`
+  const ONE_HALF: Self;
+
+  /// Returns a square root, none for a non-square.
+  fn sqrt(&self) -> CtOption<Self>;
+
+  /// `sign_GF_p` of the pairing-friendly curves draft, section 5.1, over the
+  /// coefficients of the element.
+  fn is_larger_than_negative(&self) -> Choice;
+}
+
+/// Names the base field and the non-residue of a quadratic extension.
+pub trait QuadraticConfig: 'static + Copy + Debug + Default + Eq + Hash + Send + Sync {
+  type Base: Element;
+
+  /// Returns `a` times the element whose square root the extension adjoins.
+  fn mul_by_non_residue(a: Self::Base) -> Self::Base;
+}
+
+/// The element `c0 + c1 * j` of a quadratic extension, where `j^2` is the
+/// non-residue.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
+pub struct Quadratic<C: QuadraticConfig> {
+  pub(crate) c0: C::Base,
+  pub(crate) c1: C::Base,
+}
+
+impl<C: QuadraticConfig> Quadratic<C> {
+  pub(crate) const fn new(c0: C::Base, c1: C::Base) -> Self {
+    Self { c0, c1 }
+  }
+
+  /// Returns `c0 - c1 * j`.
+  pub(crate) fn conjugate(&self) -> Self {
+    Self::new(self.c0, -self.c1)
+  }
+
+  pub(crate) fn mul_by_base(&self, factor: C::Base) -> Self {
+    Self::new(self.c0 * factor, self.c1 * factor)
+  }
+
+  /// Returns `c0^2 - c1^2 * j^2`.
+  fn norm(&self) -> C::Base {
+    self.c0.square() - C::mul_by_non_residue(self.c1.square())
+  }
+}
+
+impl<C: QuadraticConfig> Add for Quadratic<C> {
+  type Output = Self;
+
+  fn add(self, rhs: Self) -> Self {
+    Self::new(self.c0 + rhs.c0, self.c1 + rhs.c1)
+  }
+}
+
+impl<C: QuadraticConfig> Sub for Quadratic<C> {
+  type Output = Self;
+
+  fn sub(self, rhs: Self) -> Self {
+    Self::new(self.c0 - rhs.c0, self.c1 - rhs.c1)
+  }
+}
+
+impl<C: QuadraticConfig> Neg for Quadratic<C> {
+  type Output = Self;
+
+  fn neg(self) -> Self {
+    Self::new(-self.c0, -self.c1)
+  }
+}
+
+impl<C: QuadraticConfig> Mul for Quadratic<C> {
+  type Output = Self;
+
+  fn mul(self, rhs: Self) -> Self {
+    let low = self.c0 * rhs.c0;
+    let high = self.c1 * rhs.c1;
+    let cross = (self.c0 + self.c1) * (rhs.c0 + rhs.c1) - low - high;
+    Self::new(low + C::mul_by_non_residue(high), cross)
+  }
+}
+
+impl<C: QuadraticConfig> ConditionallySelectable for Quadratic<C> {
+  fn conditional_select(a: &Self, b: &Self, choice: Choice) -> Self {
+    Self::new(
+      C::Base::conditional_select(&a.c0, &b.c0, choice),
+      C::Base::conditional_select(&a.c1, &b.c1, choice),
+    )
+  }
+}
+
+impl<C: QuadraticConfig> ConstantTimeEq for Quadratic<C> {
+  fn ct_eq(&self, other: &Self) -> Choice {
+    self.c0.ct_eq(&other.c0) & self.c1.ct_eq(&other.c1)
+  }
+}
+
+impl<C: QuadraticConfig> Element for Quadratic<C> {
+  const ZERO: Self = Self::new(C::Base::ZERO, C::Base::ZERO);
+  const ONE: Self = Self::new(C::Base::ONE, C::Base::ZERO);
+
+  fn invert(&self) -> CtOption<Self> {
+    self
+      .norm()
+      .invert()
+      .map(|norm_inverse| Self::new(self.c0 * norm_inverse, -(self.c1 * norm_inverse)))
+  }
+
+  fn square(&self) -> Self {
+    let product = self.c0 * self.c1;
+    let c0 =
+      (self.c0 + self.c1) * (self.c0 + C::mul_by_non_residue(self.c1)) - product - C::mul_by_non_residue(product);
+    Self::new(c0, product.double())
+  }
+}
+
+impl<C: QuadraticConfig> SignedField for Quadratic<C>
+where
+  C::Base: SignedField,
+{
+  const ONE_HALF: Self = Self::new(C::Base::ONE_HALF, C::Base::ZERO);
+
+  /// Takes roots of public values only, the coordinates of encoded points, so
+  /// it branches on its input.
+  fn sqrt(&self) -> CtOption<Self> {
+    match sqrt_vartime(self) {
+      Some(root) => CtOption::new(root, Choice::from(1)),
+      None => CtOption::new(Self::ZERO, Choice::from(0)),
+    }
+  }
+
+  fn is_larger_than_negative(&self) -> Choice {
+    Choice::conditional_select(
+      &self.c1.is_larger_than_negative(),
+      &self.c0.is_larger_than_negative(),
+      self.c1.is_zero(),
+    )
+  }
+}
+
+/// Returns a square root of `a`, by the norm and square roots in the base
+/// field.
+fn sqrt_vartime<C: QuadraticConfig>(a: &Quadratic<C>) -> Option<Quadratic<C>>
+where
+  C::Base: SignedField,
+{
+  let (a0, a1) = (a.c0, a.c1);
+  if bool::from(a1.is_zero()) {
+    if let Some(root) = Option::<C::Base>::from(a0.sqrt()) {
+      return Some(Quadratic::new(root, C::Base::ZERO));
+    }
+    let non_residue_inverse = Option::<C::Base>::from(C::mul_by_non_residue(C::Base::ONE).invert())?;
+    return Option::<C::Base>::from((a0 * non_residue_inverse).sqrt()).map(|root| Quadratic::new(C::Base::ZERO, root));
+  }
+  let s = Option::<C::Base>::from(a.norm().sqrt())?;
+  [(a0 + s) * C::Base::ONE_HALF, (a0 - s) * C::Base::ONE_HALF]
+    .into_iter()
+    .find_map(|candidate| {
+      let x = Option::<C::Base>::from(candidate.sqrt())?;
+      let inverse = Option::<C::Base>::from(x.double().invert())?;
+      let root = Quadratic::new(x, a1 * inverse);
+      (root.square() == *a).then_some(root)
+    })
+}
+
+/// The modulus of a base field, `3 mod 4`, and its encoding.
+pub trait FpParams<const L: usize>: ConstMontyParams<L> {
+  /// Bytes of an encoded element, `ceil(log2(p) / 8)`.
+  const BYTES: usize;
+}
+
+/// An element of the base field of the modulus `M`, on `L` words.
+#[derive(Clone, Copy, Default, Eq, PartialEq)]
+pub struct Fp<M: FpParams<L>, const L: usize>(ConstMontyForm<M, L>);
+
+impl<M: FpParams<L>, const L: usize> Fp<M, L> {
+  const MODULUS: Uint<L> = *M::PARAMS.modulus().as_ref();
+
+  pub(crate) const BITS: usize = Self::MODULUS.bit_width_vartime() as usize;
+
+  /// `(p - 1) / 2`
+  const HALF: Uint<L> = Self::MODULUS.shr_vartime(1);
+
+  /// `(p + 1) / 4`
+  const SQRT_EXPONENT: Uint<L> = Self::MODULUS.wrapping_add(&Uint::ONE).shr_vartime(2);
+
+  /// Returns the element of a number below `p`, given as `16 * L` hex digits.
+  pub(crate) const fn from_be_hex(hex: &str) -> Self {
+    Self(ConstMontyForm::new(&Uint::from_be_hex(hex)))
+  }
+
+  pub(crate) const fn from_u64(value: u64) -> Self {
+    Self(ConstMontyForm::new(&Uint::from_u64(value)))
+  }
+
+  pub(crate) const fn to_uint(self) -> Uint<L> {
+    self.0.retrieve()
+  }
+
+  /// Returns the number big-endian `bytes` are, for at most `M::BYTES` bytes.
+  fn read_short(bytes: &[u8]) -> Self {
+    let mut padded = [0u8; 512];
+    let words = &mut padded[..Uint::<L>::BYTES];
+    words[Uint::<L>::BYTES - bytes.len()..].copy_from_slice(bytes);
+    Self(ConstMontyForm::new(&Uint::<L>::from_be_slice(words)))
+  }
+}
+
+impl<M: FpParams<L>, const L: usize> Hash for Fp<M, L> {
+  fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
+    self.to_uint().as_words().hash(state);
+  }
+}
+
+impl<M: FpParams<L>, const L: usize> Debug for Fp<M, L> {
+  fn fmt(&self, f: &mut Formatter<'_>) -> FmtResult {
+    write!(f, "Fp(0x{:x})", self.to_uint())
+  }
+}
+
+impl<M: FpParams<L>, const L: usize> Add for Fp<M, L> {
+  type Output = Self;
+
+  fn add(self, rhs: Self) -> Self {
+    Self(self.0.add(&rhs.0))
+  }
+}
+
+impl<M: FpParams<L>, const L: usize> Sub for Fp<M, L> {
+  type Output = Self;
+
+  fn sub(self, rhs: Self) -> Self {
+    Self(self.0.sub(&rhs.0))
+  }
+}
+
+impl<M: FpParams<L>, const L: usize> Mul for Fp<M, L> {
+  type Output = Self;
+
+  fn mul(self, rhs: Self) -> Self {
+    Self(self.0.mul(&rhs.0))
+  }
+}
+
+impl<M: FpParams<L>, const L: usize> Neg for Fp<M, L> {
+  type Output = Self;
+
+  fn neg(self) -> Self {
+    Self(self.0.neg())
+  }
+}
+
+impl<M: FpParams<L>, const L: usize> ConditionallySelectable for Fp<M, L> {
+  fn conditional_select(a: &Self, b: &Self, choice: Choice) -> Self {
+    Self(ConstMontyForm::conditional_select(&a.0, &b.0, choice))
+  }
+}
+
+impl<M: FpParams<L>, const L: usize> ConstantTimeEq for Fp<M, L> {
+  fn ct_eq(&self, other: &Self) -> Choice {
+    self.0.ct_eq(&other.0)
+  }
+}
+
+impl<M: FpParams<L>, const L: usize> Element for Fp<M, L> {
+  const ZERO: Self = Self::from_u64(0);
+  const ONE: Self = Self::from_u64(1);
+
+  fn invert(&self) -> CtOption<Self> {
+    let inverse = self.0.invert();
+    CtOption::new(Self(inverse.unwrap_or(ConstMontyForm::ZERO)), inverse.is_some().into())
+  }
+
+  fn square(&self) -> Self {
+    Self(self.0.square())
+  }
+
+  fn double(&self) -> Self {
+    Self(self.0.double())
+  }
+}
+
+impl<M: FpParams<L>, const L: usize> SignedField for Fp<M, L> {
+  const ONE_HALF: Self = Self(ConstMontyForm::new(&Self::HALF.wrapping_add(&Uint::ONE)));
+
+  fn sqrt(&self) -> CtOption<Self> {
+    let root = Self(self.0.pow(&Self::SQRT_EXPONENT));
+    CtOption::new(root, root.square().ct_eq(self))
+  }
+
+  fn is_larger_than_negative(&self) -> Choice {
+    self.to_uint().ct_gt(&Self::HALF)
+  }
+}
+
+impl<M: FpParams<L>, const L: usize> BaseField for Fp<M, L> {
+  const BYTES: usize = M::BYTES;
+  const BITS: usize = Self::BITS;
+
+  fn small(value: u64) -> Self {
+    Self::from_u64(value)
+  }
+
+  fn from_be_bytes(bytes: &[u8]) -> CtOption<Self> {
+    if bytes.len() != M::BYTES {
+      return CtOption::new(Self::ZERO, Choice::from(0));
+    }
+    let mut padded = [0u8; 512];
+    let words = &mut padded[..Uint::<L>::BYTES];
+    words[Uint::<L>::BYTES - M::BYTES..].copy_from_slice(bytes);
+    let value = Uint::<L>::from_be_slice(words);
+    CtOption::new(Self(ConstMontyForm::new(&value)), Self::MODULUS.ct_gt(&value))
+  }
+
+  fn write_be_bytes(&self, out: &mut [u8]) {
+    let encoded = self.to_uint().to_be_bytes();
+    out.copy_from_slice(&encoded.as_ref()[Uint::<L>::BYTES - M::BYTES..]);
+  }
+
+  fn from_be_bytes_reduced(bytes: &[u8]) -> Self {
+    let chunk_len = M::BYTES;
+    let shift = Self::from_u64(256).pow_vartime(&[chunk_len as u64]);
+    let (first, rest) = bytes.split_at(bytes.len() % chunk_len);
+    rest.chunks(chunk_len).fold(Self::read_short(first), |acc, chunk| {
+      acc * shift + Self::read_short(chunk)
+    })
+  }
+
+  fn is_odd(&self) -> Choice {
+    self.to_uint().is_odd().into()
+  }
+}
+
+/// The group order of a curve and what `ff` needs of it.
+pub trait FrParams<const L: usize>: ConstMontyParams<L> {
+  /// The order as `0x`-prefixed big-endian hex.
+  const MODULUS_HEX: &'static str;
+  /// A generator of the multiplicative group, a quadratic non-residue.
+  const GENERATOR: u64;
+}
+
+/// A scalar modulo the group order `M`, on `L` words, encoded in `N` bytes.
+///
+/// Scalars may be secret keys or shares. Every operation runs in constant
+/// time, equality included, and `Debug` prints nothing of the value.
+#[derive(Clone, Copy, Default)]
+pub struct Fr<M: FrParams<L>, const L: usize, const N: usize>(ConstMontyForm<M, L>);
+
+impl<M: FrParams<L>, const L: usize, const N: usize> Fr<M, L, N> {
+  const MODULUS: Uint<L> = *M::PARAMS.modulus().as_ref();
+
+  /// The 2-adicity `s` of `r - 1`.
+  const TWO_ADICITY: u32 = {
+    let s = Self::MODULUS.wrapping_sub(&Uint::ONE).trailing_zeros_vartime();
+    assert!(s < 64, "the 2-adicity of r - 1 fits one word");
+    assert!(
+      Self::MODULUS.bit_width_vartime() <= 512,
+      "the order has at most 512 bits"
+    );
+    s
+  };
+
+  /// `t` of `r - 1 = 2^s * t`.
+  const T: Uint<L> = Self::MODULUS.wrapping_sub(&Uint::ONE).shr_vartime(Self::TWO_ADICITY);
+
+  /// `(t - 1) / 2`
+  const T_MINUS_ONE_HALF: Uint<L> = Self::T.wrapping_sub(&Uint::ONE).shr_vartime(1);
+
+  /// `r - 2`
+  const INVERSE_EXPONENT: Uint<L> = Self::MODULUS.wrapping_sub(&Uint::from_u64(2));
+
+  const GENERATOR_FORM: ConstMontyForm<M, L> = ConstMontyForm::new(&Uint::from_u64(M::GENERATOR));
+
+  const ROOT_FORM: ConstMontyForm<M, L> = Self::GENERATOR_FORM.pow_vartime(&Self::T);
+
+  const fn from_uint(value: &Uint<L>) -> Self {
+    Self(ConstMontyForm::new(value))
+  }
+
+  const fn to_uint(self) -> Uint<L> {
+    self.0.retrieve()
+  }
+
+  /// Returns the number big-endian `bytes` are, for at most `N` bytes.
+  fn read_short(bytes: &[u8]) -> Self {
+    let mut padded = [0u8; 512];
+    let words = &mut padded[..Uint::<L>::BYTES];
+    words[Uint::<L>::BYTES - bytes.len()..].copy_from_slice(bytes);
+    let mut value = Uint::<L>::from_be_slice(words);
+    let scalar = Self::from_uint(&value);
+    words.zeroize();
+    value.zeroize();
+    scalar
+  }
+}
+
+impl<M: FrParams<L>, const L: usize, const N: usize> Debug for Fr<M, L, N> {
+  fn fmt(&self, f: &mut Formatter<'_>) -> FmtResult {
+    f.write_str("Fr(..)")
+  }
+}
+
+impl<M: FrParams<L>, const L: usize, const N: usize> PartialEq for Fr<M, L, N> {
+  fn eq(&self, other: &Self) -> bool {
+    self.ct_eq(other).into()
+  }
+}
+
+impl<M: FrParams<L>, const L: usize, const N: usize> Eq for Fr<M, L, N> {}
+
+impl<M: FrParams<L>, const L: usize, const N: usize> Zeroize for Fr<M, L, N> {
+  fn zeroize(&mut self) {
+    self.0.zeroize();
+  }
+}
+
+impl<M: FrParams<L>, const L: usize, const N: usize> From<u64> for Fr<M, L, N> {
+  fn from(value: u64) -> Self {
+    Self::from_uint(&Uint::from_u64(value))
+  }
+}
+
+impl<M: FrParams<L>, const L: usize, const N: usize> Add for Fr<M, L, N> {
+  type Output = Self;
+
+  fn add(self, rhs: Self) -> Self {
+    Self(self.0.add(&rhs.0))
+  }
+}
+
+impl<M: FrParams<L>, const L: usize, const N: usize> Sub for Fr<M, L, N> {
+  type Output = Self;
+
+  fn sub(self, rhs: Self) -> Self {
+    Self(self.0.sub(&rhs.0))
+  }
+}
+
+impl<M: FrParams<L>, const L: usize, const N: usize> Mul for Fr<M, L, N> {
+  type Output = Self;
+
+  fn mul(self, rhs: Self) -> Self {
+    Self(self.0.mul(&rhs.0))
+  }
+}
+
+impl<M: FrParams<L>, const L: usize, const N: usize> Neg for Fr<M, L, N> {
+  type Output = Self;
+
+  fn neg(self) -> Self {
+    Self(self.0.neg())
+  }
+}
+
+crate::util::impl_ref_ops!(
+  [M: FrParams<L>, const L: usize, const N: usize] Fr<M, L, N>:
+  Add add AddAssign add_assign,
+  Sub sub SubAssign sub_assign,
+  Mul mul MulAssign mul_assign,
+);
+crate::util::impl_folds!(
+  [M: FrParams<L>, const L: usize, const N: usize] Fr<M, L, N>:
+  Sum sum Add add <Self as Field>::ZERO,
+  Product product Mul mul <Self as Field>::ONE,
+);
+
+impl<M: FrParams<L>, const L: usize, const N: usize> ConditionallySelectable for Fr<M, L, N> {
+  fn conditional_select(a: &Self, b: &Self, choice: Choice) -> Self {
+    Self(ConstMontyForm::conditional_select(&a.0, &b.0, choice))
+  }
+}
+
+impl<M: FrParams<L>, const L: usize, const N: usize> ConstantTimeEq for Fr<M, L, N> {
+  fn ct_eq(&self, other: &Self) -> Choice {
+    self.0.ct_eq(&other.0)
+  }
+}
+
+impl<M: FrParams<L>, const L: usize, const N: usize> Field for Fr<M, L, N> {
+  const ZERO: Self = Self(ConstMontyForm::ZERO);
+  const ONE: Self = Self(ConstMontyForm::ONE);
+
+  fn try_random<R: TryRng + ?Sized>(rng: &mut R) -> Result<Self, R::Error> {
+    let mut wide = [0u8; 512];
+    let wide = &mut wide[..N + 16];
+    rng.try_fill_bytes(wide)?;
+    let scalar = Self::from_be_bytes_reduced(wide);
+    wide.zeroize();
+    Ok(scalar)
+  }
+
+  fn square(&self) -> Self {
+    Self(self.0.square())
+  }
+
+  fn double(&self) -> Self {
+    Self(self.0.double())
+  }
+
+  /// The power to `r - 2`, which leaves no inverse behind in a local.
+  fn invert(&self) -> CtOption<Self> {
+    CtOption::new(Self(self.0.pow(&Self::INVERSE_EXPONENT)), !self.is_zero())
+  }
+
+  fn sqrt_ratio(num: &Self, div: &Self) -> (Choice, Self) {
+    ff::helpers::sqrt_ratio_generic(num, div)
+  }
+
+  fn sqrt(&self) -> CtOption<Self> {
+    let mut words = [0u64; 8];
+    let bytes = Self::T_MINUS_ONE_HALF.to_le_bytes();
+    for (word, chunk) in words.iter_mut().zip(bytes.as_ref().chunks(8)) {
+      let mut buf = [0u8; 8];
+      buf[..chunk.len()].copy_from_slice(chunk);
+      *word = u64::from_le_bytes(buf);
+    }
+    ff::helpers::sqrt_tonelli_shanks(self, words)
+  }
+}
+
+impl<M: FrParams<L>, const L: usize, const N: usize> PrimeField for Fr<M, L, N> {
+  type Repr = Repr<N>;
+
+  const MODULUS: &'static str = M::MODULUS_HEX;
+  const NUM_BITS: u32 = Self::MODULUS.bit_width_vartime();
+  const CAPACITY: u32 = Self::NUM_BITS - 1;
+  const TWO_INV: Self = Self::from_uint(&Self::MODULUS.wrapping_add(&Uint::ONE).shr_vartime(1));
+  const MULTIPLICATIVE_GENERATOR: Self = Self(Self::GENERATOR_FORM);
+  const S: u32 = Self::TWO_ADICITY;
+  const ROOT_OF_UNITY: Self = Self(Self::ROOT_FORM);
+  const ROOT_OF_UNITY_INV: Self =
+    Self(Self::ROOT_FORM.pow_vartime(&Uint::<1>::ONE.shl_vartime(Self::TWO_ADICITY).wrapping_sub(&Uint::ONE)));
+  const DELTA: Self = Self(Self::GENERATOR_FORM.pow_vartime(&Uint::<1>::ONE.shl_vartime(Self::TWO_ADICITY)));
+
+  /// Reads `N` big-endian bytes, the scalar serialization of the
+  /// pairing-friendly curves draft, section 5.2.
+  fn from_repr(repr: Self::Repr) -> CtOption<Self> {
+    let mut words = [0u8; 512];
+    let words = &mut words[..Uint::<L>::BYTES];
+    words[Uint::<L>::BYTES - N..].copy_from_slice(&repr.0);
+    let mut value = Uint::<L>::from_be_slice(words);
+    words.zeroize();
+    let scalar = CtOption::new(Self::from_uint(&value), Self::MODULUS.ct_gt(&value));
+    value.zeroize();
+    scalar
+  }
+
+  fn to_repr(&self) -> Self::Repr {
+    let mut repr = Repr::default();
+    self.write_be_bytes(&mut repr.0);
+    repr
+  }
+
+  fn is_odd(&self) -> Choice {
+    self.to_uint().is_odd().into()
+  }
+}
+
+impl<M: FrParams<L>, const L: usize, const N: usize> ScalarField for Fr<M, L, N> {
+  const BYTES: usize = N;
+
+  fn from_be_bytes_reduced(bytes: &[u8]) -> Self {
+    let chunk_len = N;
+    let shift = Self::from(256).pow_vartime([chunk_len as u64]);
+    let (first, rest) = bytes.split_at(bytes.len() % chunk_len);
+    let mut acc = Self::read_short(first);
+    for chunk in rest.chunks(chunk_len) {
+      let mut part = Self::read_short(chunk);
+      let mut next = acc * shift + part;
+      core::mem::swap(&mut acc, &mut next);
+      next.zeroize();
+      part.zeroize();
+    }
+    acc
+  }
+
+  fn write_be_bytes(&self, out: &mut [u8]) {
+    let mut value = self.to_uint();
+    let mut encoded = value.to_be_bytes();
+    out.copy_from_slice(&encoded.as_ref()[Uint::<L>::BYTES - N..]);
+    encoded.zeroize();
+    value.zeroize();
+  }
+}
