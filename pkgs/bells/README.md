@@ -39,6 +39,16 @@ SkToPk, KeyValidate, Sign, Verify, Aggregate, FastAggregateVerify, AggregateVeri
 signatures in G1 and public keys in G2. `hash_to_point` is `hash_to_curve` of [RFC 9380][h2c]. Points and scalars are
 serialized as in section 5 of [draft-irtf-cfrg-pairing-friendly-curves-16][pfc].
 
+The tests compare the crate value by value with two implementations, whose corpora `contrib/regen.py` writes.
+
+| Oracle | Compared |
+| --- | --- |
+| RELIC | `hash_to_curve` under both DSTs, multiples of the generators, SkToPk, Sign, PopProve, AggregateVerify, FastAggregateVerify, recovery from shares, the 24 coefficients of the pairing, decoding near the points of small order |
+| kamel78/efficient-rust-pairings, BLS24-509 | Multiples of the generators, the trace of the pairing |
+
+kamel78 takes another generator of G2 than RELIC. The tests check that it lies in G2, then multiply and pair it. The
+trace of the pairing is the same for every Frobenius conjugate, so only RELIC's corpus pins the pairing itself.
+
 ### Deviations and why
 
 - **Curve.** The pairing-friendly curves draft selects no curve at the 192-bit level, and the BLS draft names suites

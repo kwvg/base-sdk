@@ -58,6 +58,11 @@ CXX_HEADERS: tuple[str, ...] = (".h", ".hh", ".hpp", ".hxx")
 CXX_INCLUDES: dict[str, tuple[str, ...]] = {
   "fuzz/pow": ("third_party/sphlib/c",),
   # The last build of `regen.py`, absent until it runs.
+  "pkgs/bells/contrib/oracle/relic": (
+    "target/bells-corpus/relic/relic/include",
+    "third_party/relic/include",
+  ),
+  # The last build of `regen.py`, absent until it runs.
   "pkgs/pkc/contrib": (
     "pkgs/pkc/contrib",
     "target/bls-corpus/current/build/dashbls/depends/relic/include",
@@ -71,6 +76,7 @@ CXX_INCLUDES: dict[str, tuple[str, ...]] = {
 
 # Standards of units built otherwise, keyed by the directory holding them.
 CXX_STDS: dict[str, str] = {
+  "pkgs/bells/contrib/oracle/relic": "c++20",
   "pkgs/pkc/contrib": "c++20",
 }
 

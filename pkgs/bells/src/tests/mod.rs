@@ -22,11 +22,19 @@ use crate::params::{BaseField, Bls24Params, ScalarField};
 use crate::prelude::*;
 use crate::tower::{Fp24, Fp4};
 
-use dash_dev::Corpus;
+use dash_dev::{vec_from_hex, Corpus};
 
 /// Opens `corpus/<name>.json5` of this crate.
 pub(crate) fn corpus(name: &str) -> Corpus {
   Corpus::open(env!("CARGO_MANIFEST_DIR"), name)
+}
+
+/// Copies hex into a representation, which must fit it exactly.
+pub(crate) fn repr_from_hex<R: AsMut<[u8]> + Default>(hex: &str) -> R {
+  let bytes = vec_from_hex(hex);
+  let mut repr = R::default();
+  repr.as_mut().copy_from_slice(&bytes);
+  repr
 }
 
 /// Elements of the base field that depend on `count` alone.
