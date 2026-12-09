@@ -185,43 +185,18 @@ pub(crate) use impl_group;
 /// one curve, by the name of its scalar type.
 macro_rules! impl_group_traits {
   ($p:ty) => {
-    $crate::macros::impl_group_traits!(@one $p, G1, G1Repr);
-    $crate::macros::impl_group_traits!(@one $p, G2, G2Repr);
+    $crate::macros::impl_group_traits!(@one $crate::group::G1<$p>, $p, G1Repr);
+    $crate::macros::impl_group_traits!(@one $crate::group::G2<$p>, $p, G2Repr);
   };
-  (@one $p:ty, $name:ident, $repr:ident) => {
-    impl ::core::ops::Mul<<$p as $crate::params::Bls24Params>::Fr> for $crate::group::$name<$p> {
-      type Output = Self;
+  (@one $group:ty, $p:ty, $repr:ident) => {
+    $crate::macros::impl_group_traits!(@mul $group, [] <$p as $crate::params::Bls24Params>::Fr);
+    $crate::macros::impl_group_traits!(@mul $group, ['a] &'a <$p as $crate::params::Bls24Params>::Fr);
 
-      fn mul(self, rhs: <$p as $crate::params::Bls24Params>::Fr) -> Self {
-        Self(self.0.mul_ct(&rhs))
-      }
-    }
-
-    impl<'a> ::core::ops::Mul<&'a <$p as $crate::params::Bls24Params>::Fr> for $crate::group::$name<$p> {
-      type Output = Self;
-
-      fn mul(self, rhs: &'a <$p as $crate::params::Bls24Params>::Fr) -> Self {
-        Self(self.0.mul_ct(rhs))
-      }
-    }
-
-    impl ::core::ops::MulAssign<<$p as $crate::params::Bls24Params>::Fr> for $crate::group::$name<$p> {
-      fn mul_assign(&mut self, rhs: <$p as $crate::params::Bls24Params>::Fr) {
-        *self = *self * rhs;
-      }
-    }
-
-    impl<'a> ::core::ops::MulAssign<&'a <$p as $crate::params::Bls24Params>::Fr> for $crate::group::$name<$p> {
-      fn mul_assign(&mut self, rhs: &'a <$p as $crate::params::Bls24Params>::Fr) {
-        *self = *self * rhs;
-      }
-    }
-
-    impl group::Group for $crate::group::$name<$p> {
+    impl group::Group for $group {
       type Scalar = <$p as $crate::params::Bls24Params>::Fr;
 
       fn try_random<R: rand_core::TryRng + ?Sized>(rng: &mut R) -> Result<Self, R::Error> {
-        Ok(Self::generator() * <<$p as $crate::params::Bls24Params>::Fr as ff::Field>::try_random(rng)?)
+        Ok(Self::generator() * <Self::Scalar as ff::Field>::try_random(rng)?)
       }
 
       fn identity() -> Self {
@@ -241,14 +216,12 @@ macro_rules! impl_group_traits {
       }
     }
 
-    impl group::GroupEncoding for $crate::group::$name<$p> {
+    impl group::GroupEncoding for $group {
       type Repr = <$p as $crate::params::Bls24Params>::$repr;
 
       fn from_bytes(bytes: &Self::Repr) -> subtle::CtOption<Self> {
-        match Self::decode(bytes) {
-          Ok(point) => subtle::CtOption::new(point, subtle::Choice::from(1)),
-          Err(_) => subtle::CtOption::new(<Self as group::Group>::identity(), subtle::Choice::from(0)),
-        }
+        let point = Self::decode(bytes);
+        subtle::CtOption::new(point.unwrap_or_default(), u8::from(point.is_ok()).into())
       }
 
       fn from_bytes_unchecked(bytes: &Self::Repr) -> subtle::CtOption<Self> {
@@ -260,7 +233,22 @@ macro_rules! impl_group_traits {
       }
     }
 
-    impl group::prime::PrimeGroup for $crate::group::$name<$p> {}
+    impl group::prime::PrimeGroup for $group {}
+  };
+  (@mul $group:ty, [$($lt:lifetime)?] $rhs:ty) => {
+    impl<$($lt)?> ::core::ops::Mul<$rhs> for $group {
+      type Output = Self;
+
+      fn mul(self, rhs: $rhs) -> Self {
+        self.times(::core::borrow::Borrow::borrow(&rhs))
+      }
+    }
+
+    impl<$($lt)?> ::core::ops::MulAssign<$rhs> for $group {
+      fn mul_assign(&mut self, rhs: $rhs) {
+        *self = *self * rhs;
+      }
+    }
   };
 }
 
