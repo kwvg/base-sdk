@@ -542,9 +542,10 @@ mod tests {
   use crate::p509::Params;
   use crate::params::Bls24Params;
   use crate::prelude::*;
-  use crate::tests::{modulus_be, order_be, sample_fp, sample_fp4, TestRng};
+  use crate::tests::{be_words, modulus_be, order_be, sample_fp, sample_fp4, TestRng};
   use crate::tower::{Fp2, Fp4};
 
+  use rand_core::Rng;
   use rstest::rstest;
 
   /// Square roots exist exactly for squares, and come with either sign.
@@ -720,6 +721,98 @@ mod tests {
   #[rstest]
   #[case::p509(assert_scalar_field::<Params>)]
   fn scalar_field(#[case] assertion: fn()) {
+    assertion();
+  }
+
+  /// A root is found exactly for the squares Euler's criterion names, over
+  /// elements with and without zero coefficients.
+  fn assert_square_roots_follow_euler<P: Bls24Params>() {
+    let mut half = vec![0u8; P::Fp::BYTES];
+    (P::Fp::ONE_HALF - P::Fp::ONE).write_be_bytes(&mut half);
+    let half = be_words(&half);
+    for (index, mut a) in sample_fp4::<P>(12).into_iter().enumerate() {
+      match index % 4 {
+        1 => a.c1 = Fp2::ZERO,
+        2 => a.c0 = Fp2::ZERO,
+        3 => a.c1.c1 = P::Fp::ZERO,
+        _ => {}
+      }
+      // The power to `(p^4 - 1) / 2`, as `(p - 1) / 2` times `(p + 1) (p^2 + 1)`.
+      let power = a.pow_vartime(&half);
+      let power = power.frobenius() * power;
+      let power = power.frobenius().frobenius() * power;
+      let root = Option::<Fp4<P>>::from(a.sqrt());
+      assert_eq!(root.is_some(), power == Fp4::ONE, "{a:?}");
+      assert!(root.is_none_or(|root| root.square() == a), "{a:?}");
+    }
+  }
+
+  #[rstest]
+  #[case::p509(assert_square_roots_follow_euler::<Params>)]
+  fn square_roots_follow_euler(#[case] assertion: fn()) {
+    assertion();
+  }
+
+  /// Wide inputs of every length reduce to the weight of their bytes, in the
+  /// base field and in the scalar field.
+  fn assert_wide_bytes_reduce<P: Bls24Params>() {
+    let mut rng = TestRng(2);
+    for len in 0..=3 * P::Fp::BYTES {
+      let mut random = vec![0u8; len];
+      rng.fill_bytes(&mut random);
+      for bytes in [random, vec![0xff; len]] {
+        let in_fp = |sum, byte: &u8| sum * P::Fp::small(256) + P::Fp::small(u64::from(*byte));
+        assert_eq!(
+          P::Fp::from_be_bytes_reduced(&bytes),
+          bytes.iter().fold(P::Fp::ZERO, in_fp),
+          "{len}"
+        );
+        let in_fr = |sum, byte: &u8| sum * P::Fr::from(256) + P::Fr::from(u64::from(*byte));
+        assert_eq!(
+          P::Fr::from_be_bytes_reduced(&bytes),
+          bytes.iter().fold(P::Fr::ZERO, in_fr),
+          "{len}"
+        );
+      }
+    }
+  }
+
+  #[rstest]
+  #[case::p509(assert_wide_bytes_reduce::<Params>)]
+  fn wide_bytes_reduce(#[case] assertion: fn()) {
+    assertion();
+  }
+
+  /// Bytes that leave a modulus in their last few places read exactly when
+  /// they are below the modulus, and write back as read.
+  fn assert_bytes_near_the_moduli<P: Bls24Params>() {
+    let mut rng = TestRng(3);
+    let mut check = |modulus: &[u8], rewrite: &dyn Fn(&[u8]) -> Option<Vec<u8>>| {
+      for _ in 0..64 {
+        let mut bytes = modulus.to_vec();
+        let kept = bytes.len() - 1 - rng.next_u64() as usize % 8;
+        rng.fill_bytes(&mut bytes[kept..]);
+        let below = (bytes.as_slice() < modulus).then(|| bytes.clone());
+        assert_eq!(rewrite(&bytes), below, "{bytes:x?}");
+      }
+    };
+    check(&modulus_be::<P>(), &|bytes| {
+      let mut out = bytes.to_vec();
+      Option::<P::Fp>::from(P::Fp::from_be_bytes(bytes)).map(|element| {
+        element.write_be_bytes(&mut out);
+        out
+      })
+    });
+    check(&order_be::<P>(), &|bytes| {
+      let mut repr = <P::Fr as PrimeField>::Repr::default();
+      repr.as_mut().copy_from_slice(bytes);
+      Option::<P::Fr>::from(P::Fr::from_repr(repr)).map(|scalar| scalar.to_repr().as_ref().to_vec())
+    });
+  }
+
+  #[rstest]
+  #[case::p509(assert_bytes_near_the_moduli::<Params>)]
+  fn bytes_near_the_moduli(#[case] assertion: fn()) {
     assertion();
   }
 }

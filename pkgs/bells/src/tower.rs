@@ -294,4 +294,37 @@ mod tests {
   fn frobenius_is_the_power_to_the_prime(#[case] assertion: fn()) {
     assertion();
   }
+
+  /// The sparse products, the cyclotomic square and the Frobenius map agree
+  /// with products of whole elements.
+  fn assert_shortcuts_agree_with_products<P: Bls24Params>() {
+    let zero = Fp4::<P>::ZERO;
+    let fp4 = sample_fp4::<P>(3);
+    let [a, b, c] = [fp4[0], fp4[1], fp4[2]];
+    let fp24 = sample_fp24::<P>(4);
+    for pair in fp24.chunks(2) {
+      let (f, g) = (pair[0], pair[1]);
+      let line = Fp24::from_coefficients([a, b, zero, c, zero, zero]);
+      assert_eq!(f.mul_by_line(a, b, c), f * line);
+      assert_eq!(f.c0.mul_by_01(a, b), f.c0 * Fp12::new(a, b, zero));
+      assert_eq!(f.c0.mul_by_fp4(a), f.c0 * Fp12::new(a, zero, zero));
+      assert_eq!(f.c0.mul_by_s(), f.c0 * Fp12::new(zero, Fp4::ONE, zero));
+      assert_eq!(a.mul_by_v(), a * Fp4::new(Fp2::ZERO, Fp2::ONE));
+      let k = b.c0.c0;
+      assert_eq!(a.mul_by_fp(k), a * Fp4::new(Fp2::new(k, P::Fp::ZERO), Fp2::ZERO));
+
+      assert_eq!((f * g).frobenius(), f.frobenius() * g.frobenius());
+      assert_eq!(f.frobenius_k(24), f);
+      let unitary = f.conjugate() * f.invert().unwrap();
+      let cyclotomic = unitary.frobenius_k(4) * unitary;
+      assert_eq!(cyclotomic * cyclotomic.conjugate(), Fp24::ONE);
+      assert_eq!(cyclotomic.cyclotomic_square(), cyclotomic.square());
+    }
+  }
+
+  #[rstest]
+  #[case::p509(assert_shortcuts_agree_with_products::<Params>)]
+  fn shortcuts_agree_with_products(#[case] assertion: fn()) {
+    assertion();
+  }
 }
