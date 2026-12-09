@@ -145,7 +145,7 @@ mod tests {
   use super::*;
   use crate::p509::Params;
   use crate::scheme::SecretKey;
-  use crate::tests::{key, public_key, relic, scalar, signature};
+  use crate::tests::{key, public_key, relic, scalar, signature, TestRng};
 
   use dash_dev::vec_from_hex;
   use ff::Field;
@@ -221,9 +221,10 @@ mod tests {
     let vvec: Vec<&PublicKey<P>> = vvec.iter().collect();
     let message: &[u8] = b"threshold";
     let expected = master[0].sign(message);
-    let shares: Vec<(P::Fr, Signature<P>)> = (1..=5u64)
-      .map(|id| {
-        let id = P::Fr::from(id);
+    let mut rng = TestRng(8);
+    let shares: Vec<(P::Fr, Signature<P>)> = (0..5)
+      .map(|_| {
+        let id = P::Fr::random(&mut rng);
         let share = SecretKey::<P>(master[0].0 + master[1].0 * id + master[2].0 * id.square());
         assert_eq!(PublicKey::derive_share(&vvec, &id), Ok(share.public_key()));
         (id, share.sign(message))
@@ -241,9 +242,11 @@ mod tests {
       (vec![(id, sig)], Error::InsufficientShares),
       (vec![(P::Fr::ZERO, sig), shares[1]], Error::ZeroShareId),
       (vec![(id, sig), (id, shares[1].1)], Error::DuplicateShareId),
+      (vec![shares[0], shares[1], shares[0]], Error::DuplicateShareId),
+      (vec![shares[0], shares[1], (P::Fr::ZERO, sig)], Error::ZeroShareId),
       (vec![(id, Signature(G1::infinity())), shares[1]], Error::PointAtInfinity),
       (
-        vec![(id, sig), (P::Fr::from(2), Signature(sig.0 + sig.0))],
+        vec![(P::Fr::ONE, sig), (P::Fr::from(2), Signature(sig.0 + sig.0))],
         Error::PointAtInfinity,
       ),
     ];
