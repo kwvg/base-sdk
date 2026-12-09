@@ -119,16 +119,36 @@ pub trait Bls24Params:
 pub(crate) fn naf(mut value: u64) -> Vec<i8> {
   let mut digits = Vec::with_capacity(65);
   while value != 0 {
-    if value & 1 == 1 {
-      let digit = 2 - (value % 4) as i8;
-      digits.push(digit);
-      if digit == -1 {
-        value += 1;
-      }
-    } else {
-      digits.push(0);
-    }
-    value >>= 1;
+    let digit = if value & 1 == 1 { 2 - (value % 4) as i8 } else { 0 };
+    digits.push(digit);
+    // Halving first keeps the carry of a negative digit within `u64`.
+    value = (value >> 1) + u64::from(digit == -1);
   }
   digits
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  use crate::tests::TestRng;
+
+  use rand_core::Rng;
+  use rstest::rstest;
+
+  /// The digits weigh to the value with no two neighbours set, up to both
+  /// ends of `u64`.
+  #[rstest]
+  fn naf_digits_weigh_to_the_value() {
+    let mut rng = TestRng(1);
+    let edges = [0, 1, 3, u64::MAX - 1, u64::MAX];
+    for value in edges.into_iter().chain((0..256).map(|_| rng.next_u64())) {
+      let digits = naf(value);
+      let weight = digits
+        .iter()
+        .rev()
+        .fold(0i128, |sum, digit| 2 * sum + i128::from(*digit));
+      assert_eq!(weight, i128::from(value));
+      assert!(digits.windows(2).all(|pair| pair[0] == 0 || pair[1] == 0), "{value:#x}");
+    }
+  }
 }
