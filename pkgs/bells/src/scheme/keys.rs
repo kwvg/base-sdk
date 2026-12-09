@@ -47,16 +47,14 @@ impl<P: Bls24Params> SecretKey<P> {
     info.extend_from_slice(key_info);
     info.extend_from_slice(&(len as u16).to_be_bytes());
     let mut okm = Zeroizing::new(vec![0u8; len]);
-    let mut scalar = P::Fr::ZERO;
-    while bool::from(scalar.is_zero()) {
+    let mut key = Self(P::Fr::ZERO);
+    while bool::from(key.0.is_zero()) {
       salt = <P::KeyHash as digest::Digest>::digest(&salt).to_vec();
       Hkdf::<P::KeyHash>::new(Some(&salt), &input)
         .expand(&info, &mut okm)
         .map_err(|_| Error::InvalidSecretKey)?;
-      scalar = P::Fr::from_be_bytes_reduced(&okm);
+      key.0 = P::Fr::from_be_bytes_reduced(&okm);
     }
-    let key = Self(scalar);
-    scalar.zeroize();
     Ok(key)
   }
 
@@ -72,14 +70,12 @@ impl<P: Bls24Params> SecretKey<P> {
       return Err(Error::InvalidSecretKey);
     }
     repr.as_mut().copy_from_slice(bytes);
-    let read = P::Fr::from_repr(repr);
+    let key = Self(P::Fr::from_repr(repr).unwrap_or(P::Fr::ZERO));
     repr.as_mut().zeroize();
-    let valid = read.is_some() & !read.unwrap_or(P::Fr::ZERO).is_zero();
-    let key = Self(read.unwrap_or(P::Fr::ONE));
-    if bool::from(valid) {
-      Ok(key)
-    } else {
+    if bool::from(key.0.is_zero()) {
       Err(Error::InvalidSecretKey)
+    } else {
+      Ok(key)
     }
   }
 
