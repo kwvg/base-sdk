@@ -33,7 +33,10 @@ mod params;
 #[allow(unused_imports, reason = "ergonomic shim, exports may be unused")]
 mod prelude;
 #[cfg(feature = "p509")]
-mod sealed;
+mod sealed {
+  /// Sealing marker for traits only this crate implements.
+  pub trait Sealed {}
+}
 #[cfg(test)]
 #[cfg(feature = "p509")]
 #[expect(clippy::unwrap_used, reason = "test code")]
