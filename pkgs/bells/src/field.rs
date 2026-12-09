@@ -288,8 +288,9 @@ impl<M: FpParams<L>, const L: usize> Element for Fp<M, L> {
 impl<M: FpParams<L>, const L: usize> SignedField for Fp<M, L> {
   const ONE_HALF: Self = Self(ConstMontyForm::new(&Self::HALF.wrapping_add(&Uint::ONE)));
 
+  /// The power to `(p + 1) / 4`, timed by the public exponent alone.
   fn sqrt(&self) -> CtOption<Self> {
-    let root = Self(self.0.pow(&Self::SQRT_EXPONENT));
+    let root = Self(self.0.pow_vartime(&Self::SQRT_EXPONENT));
     CtOption::new(root, root.square().ct_eq(self))
   }
 
@@ -453,9 +454,10 @@ impl<M: FrParams<L>, const L: usize, const N: usize> Field for Fr<M, L, N> {
     Self(self.0.double())
   }
 
-  /// The power to `r - 2`, which leaves no inverse behind in a local.
+  /// The power to `r - 2`, which leaves no inverse behind in a local and is
+  /// timed by the public exponent alone.
   fn invert(&self) -> CtOption<Self> {
-    CtOption::new(Self(self.0.pow(&Self::INVERSE_EXPONENT)), !self.is_zero())
+    CtOption::new(Self(self.0.pow_vartime(&Self::INVERSE_EXPONENT)), !self.is_zero())
   }
 
   fn sqrt_ratio(num: &Self, div: &Self) -> (Choice, Self) {
