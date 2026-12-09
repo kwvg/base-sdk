@@ -202,6 +202,17 @@ where
     })
 }
 
+/// Returns the number big-endian `bytes` are, for bytes that fit `Uint<L>`.
+/// The bytes may be secret, so the padded copy is wiped.
+fn uint_from_be<const L: usize>(bytes: &[u8]) -> Uint<L> {
+  let mut padded = [0u8; 512];
+  let words = &mut padded[..Uint::<L>::BYTES];
+  words[Uint::<L>::BYTES - bytes.len()..].copy_from_slice(bytes);
+  let value = Uint::from_be_slice(words);
+  words.zeroize();
+  value
+}
+
 /// The modulus of a base field, `3 mod 4`, and its encoding.
 pub trait FpParams<const L: usize>: ConstMontyParams<L> {
   /// Bytes of an encoded element, `ceil(log2(p) / 8)`.
@@ -238,10 +249,7 @@ impl<M: FpParams<L>, const L: usize> Fp<M, L> {
 
   /// Returns the number big-endian `bytes` are, for at most `M::BYTES` bytes.
   fn read_short(bytes: &[u8]) -> Self {
-    let mut padded = [0u8; 512];
-    let words = &mut padded[..Uint::<L>::BYTES];
-    words[Uint::<L>::BYTES - bytes.len()..].copy_from_slice(bytes);
-    Self(ConstMontyForm::new(&Uint::<L>::from_be_slice(words)))
+    Self(ConstMontyForm::new(&uint_from_be(bytes)))
   }
 }
 
@@ -302,10 +310,7 @@ impl<M: FpParams<L>, const L: usize> BaseField for Fp<M, L> {
     if bytes.len() != M::BYTES {
       return CtOption::new(Self::ZERO, Choice::from(0));
     }
-    let mut padded = [0u8; 512];
-    let words = &mut padded[..Uint::<L>::BYTES];
-    words[Uint::<L>::BYTES - M::BYTES..].copy_from_slice(bytes);
-    let value = Uint::<L>::from_be_slice(words);
+    let value = uint_from_be(bytes);
     CtOption::new(Self(ConstMontyForm::new(&value)), Self::MODULUS.ct_gt(&value))
   }
 
@@ -380,12 +385,8 @@ impl<M: FrParams<L>, const L: usize, const N: usize> Fr<M, L, N> {
 
   /// Returns the number big-endian `bytes` are, for at most `N` bytes.
   fn read_short(bytes: &[u8]) -> Self {
-    let mut padded = [0u8; 512];
-    let words = &mut padded[..Uint::<L>::BYTES];
-    words[Uint::<L>::BYTES - bytes.len()..].copy_from_slice(bytes);
-    let mut value = Uint::<L>::from_be_slice(words);
+    let mut value = uint_from_be(bytes);
     let scalar = Self::from_uint(&value);
-    words.zeroize();
     value.zeroize();
     scalar
   }
@@ -490,11 +491,7 @@ impl<M: FrParams<L>, const L: usize, const N: usize> PrimeField for Fr<M, L, N> 
   /// Reads `N` big-endian bytes, the scalar serialization of the
   /// pairing-friendly curves draft, section 5.2.
   fn from_repr(repr: Self::Repr) -> CtOption<Self> {
-    let mut words = [0u8; 512];
-    let words = &mut words[..Uint::<L>::BYTES];
-    words[Uint::<L>::BYTES - N..].copy_from_slice(&repr.0);
-    let mut value = Uint::<L>::from_be_slice(words);
-    words.zeroize();
+    let mut value = uint_from_be(&repr.0);
     let scalar = CtOption::new(Self::from_uint(&value), Self::MODULUS.ct_gt(&value));
     value.zeroize();
     scalar
