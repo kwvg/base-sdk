@@ -15,7 +15,7 @@ use crate::h2c::hash_to_g1;
 use crate::params::{BaseField, ScalarField};
 use crate::prelude::*;
 use crate::scheme::{PublicKey, SecretKey, Signature};
-use crate::tests::{corpus, encoding, fields, groups, hash, order_be, pairing, repr_from_hex, scheme};
+use crate::tests::{corpus, encoding, groups, hash, order_be, pairing, repr_from_hex, scheme};
 use crate::tower::Fp4;
 
 use dash_dev::{vec_from_hex, Corpus};
@@ -25,12 +25,6 @@ use rstest::rstest;
 use serde::Deserialize;
 
 #[rstest]
-#[case::tower(fields::tower_is_a_field::<Params>)]
-#[case::frobenius(fields::frobenius_is_the_power_to_the_prime::<Params>)]
-#[case::square_roots(fields::square_roots::<Params>)]
-#[case::signs(fields::signs::<Params>)]
-#[case::base_field_bytes(fields::base_field_bytes::<Params>)]
-#[case::scalar_field(fields::scalar_field::<Params>)]
 #[case::subgroup_checks(groups::subgroup_checks::<Params>)]
 #[case::psi(groups::psi::<Params>)]
 #[case::group_law(groups::group_law::<Params>)]

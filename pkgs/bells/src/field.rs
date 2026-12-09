@@ -657,3 +657,192 @@ impl<M: FrParams<L>, const L: usize, const N: usize> ScalarField for Fr<M, L, N>
     value.zeroize();
   }
 }
+
+#[cfg(test)]
+#[expect(clippy::unwrap_used, reason = "test code")]
+mod tests {
+  use super::*;
+  use crate::p509::Params;
+  use crate::params::Bls24Params;
+  use crate::prelude::*;
+  use crate::tests::{modulus_be, order_be, sample_fp, sample_fp4, TestRng};
+  use crate::tower::{Fp2, Fp4};
+
+  use rstest::rstest;
+
+  /// Square roots exist exactly for squares, and come with either sign.
+  fn assert_square_roots<P: Bls24Params>() {
+    for a in sample_fp::<P>(6) {
+      let root = a.square().sqrt().unwrap();
+      assert!(root == a || root == -a);
+      assert!(bool::from((-a.square()).sqrt().is_none()));
+    }
+    let v = Fp4::<P>::new(Fp2::ZERO, Fp2::ONE);
+    for a in sample_fp4::<P>(6) {
+      let root = a.square().sqrt().unwrap();
+      assert!(root == a || root == -a);
+      assert!(bool::from((v * a.square()).sqrt().is_none()));
+    }
+    let a = sample_fp::<P>(1)[0];
+    for base in [a.square(), -a.square()] {
+      let lifted = Fp2::<P>::new(base, P::Fp::ZERO);
+      assert_eq!(lifted.sqrt().unwrap().square(), lifted);
+    }
+    let b = sample_fp4::<P>(1)[0].c0;
+    for base in [b.square(), (Fp2::ONE + Fp2::new(P::Fp::ZERO, P::Fp::ONE)) * b.square()] {
+      let lifted = Fp4::<P>::new(base, Fp2::ZERO);
+      assert_eq!(lifted.sqrt().unwrap().square(), lifted);
+    }
+    assert_eq!(Fp4::<P>::ZERO.sqrt().unwrap(), Fp4::ZERO);
+  }
+
+  #[rstest]
+  #[case::p509(assert_square_roots::<Params>)]
+  fn square_roots(#[case] assertion: fn()) {
+    assertion();
+  }
+
+  /// `sign_GF_p` and its extension by the highest coefficient that is not zero,
+  /// the pairing-friendly curves draft, section 5.1.
+  fn assert_signs<P: Bls24Params>() {
+    let half = P::Fp::ONE_HALF;
+    assert!(bool::from(half.is_larger_than_negative()));
+    assert!(!bool::from((half - P::Fp::ONE).is_larger_than_negative()));
+    assert!(!bool::from(P::Fp::ZERO.is_larger_than_negative()));
+    let (small, large) = (P::Fp::ONE, -P::Fp::ONE);
+    for index in 0..4 {
+      for (top, larger) in [(small, false), (large, true)] {
+        let mut coefficients = [P::Fp::ZERO; 4];
+        coefficients[index] = top;
+        for lower in &mut coefficients[..index] {
+          *lower = if larger { small } else { large };
+        }
+        let element = Fp4::<P>::from_coefficients(coefficients);
+        assert_eq!(bool::from(element.is_larger_than_negative()), larger, "{index}");
+      }
+    }
+    assert!(!bool::from(Fp4::<P>::ZERO.is_larger_than_negative()));
+  }
+
+  #[rstest]
+  #[case::p509(assert_signs::<Params>)]
+  fn signs(#[case] assertion: fn()) {
+    assertion();
+  }
+
+  /// Base field elements read and write as section 5.3 of the pairing-friendly
+  /// curves draft writes coordinates, and reduce wide inputs modulo `p`.
+  fn assert_base_field_bytes<P: Bls24Params>() {
+    let p = modulus_be::<P>();
+    let mut below = p.clone();
+    *below.last_mut().unwrap() -= 1;
+    assert_eq!(P::Fp::from_be_bytes(&below).unwrap(), -P::Fp::ONE);
+    assert!(bool::from(P::Fp::from_be_bytes(&p).is_none()));
+    assert!(bool::from(P::Fp::from_be_bytes(&p[1..]).is_none()));
+    let mut out = vec![0u8; P::Fp::BYTES];
+    (-P::Fp::ONE).write_be_bytes(&mut out);
+    assert_eq!(out, below);
+
+    assert_eq!(P::Fp::from_be_bytes_reduced(&p), P::Fp::ZERO);
+    assert_eq!(P::Fp::from_be_bytes_reduced(&[]), P::Fp::ZERO);
+    assert_eq!(P::Fp::from_be_bytes_reduced(&[7]), P::Fp::small(7));
+    let mut wide = vec![0u8; 2 * P::Fp::BYTES + 5];
+    wide[0] = 1;
+    wide[P::Fp::BYTES + 4] = 2;
+    let shift = P::Fp::small(256);
+    let expected =
+      shift.pow_vartime(&[wide.len() as u64 - 1]) + P::Fp::small(2) * shift.pow_vartime(&[P::Fp::BYTES as u64]);
+    assert_eq!(P::Fp::from_be_bytes_reduced(&wide), expected);
+
+    assert!(bool::from(P::Fp::ONE.is_odd()) && !bool::from((-P::Fp::ONE).is_odd()));
+    assert_eq!(P::Fp::small(2) * P::Fp::ONE_HALF, P::Fp::ONE);
+  }
+
+  #[rstest]
+  #[case::p509(assert_base_field_bytes::<Params>)]
+  fn base_field_bytes(#[case] assertion: fn()) {
+    assertion();
+  }
+
+  /// The scalar field: its encoding of section 5.2 of the pairing-friendly
+  /// curves draft, its arithmetic and `ff`'s constants.
+  fn assert_scalar_field<P: Bls24Params>() {
+    let r = order_be::<P>();
+    let mut below = r.clone();
+    *below.last_mut().unwrap() -= 1;
+    let repr = |bytes: &[u8]| {
+      let mut repr = <P::Fr as PrimeField>::Repr::default();
+      repr.as_mut().copy_from_slice(bytes);
+      repr
+    };
+    assert_eq!(P::Fr::from_repr(repr(&below)).unwrap(), -P::Fr::ONE);
+    assert!(bool::from(P::Fr::from_repr(repr(&r)).is_none()));
+    assert_eq!(P::Fr::from_repr(repr(&vec![0; r.len()])).unwrap(), P::Fr::ZERO);
+    assert_eq!((-P::Fr::ONE).to_repr().as_ref(), below.as_slice());
+    assert_eq!(P::Fr::from_be_bytes_reduced(&r), P::Fr::ZERO);
+    let mut wide = vec![0u8; 2 * P::Fr::BYTES + 5];
+    wide[0] = 3;
+    let expected = P::Fr::from(3) * P::Fr::from(256).pow_vartime([wide.len() as u64 - 1]);
+    assert_eq!(P::Fr::from_be_bytes_reduced(&wide), expected);
+
+    let (a, b) = (P::Fr::from(0x1234_5678_9abc), P::Fr::from(0x0fed_cba9));
+    assert_eq!(a * a.invert().unwrap(), P::Fr::ONE);
+    assert!(bool::from(P::Fr::ZERO.invert().is_none()));
+    assert_eq!(a.square(), a * a);
+    assert_eq!(a.double(), a + a);
+    assert_eq!(a - b + b, a);
+    let root = a.square().sqrt().unwrap();
+    assert!(root == a || root == -a);
+    assert!(bool::from(P::Fr::MULTIPLICATIVE_GENERATOR.sqrt().is_none()));
+    let (is_square, root) = P::Fr::sqrt_ratio(&(a.square() * b), &b);
+    assert!(bool::from(is_square) && (root == a || root == -a));
+    assert!(bool::from(P::Fr::from(3).is_odd()) && !bool::from(P::Fr::from(4).is_odd()));
+    assert_eq!(alloc::format!("{a:?}"), "Fr(..)");
+    let mut wiped = a;
+    wiped.zeroize();
+    assert_eq!(wiped, P::Fr::ZERO);
+    let mut rng = TestRng(9);
+    let random = [(); 2].map(|()| P::Fr::try_random(&mut rng).unwrap());
+    assert_ne!(random[0], random[1]);
+    for scalar in random {
+      assert_ne!(scalar.to_repr().as_ref()[..16], [0; 16]);
+    }
+
+    let mut c = a;
+    c += b;
+    c -= &b;
+    c *= &b;
+    assert_eq!(c, a * b);
+    assert_eq!([a, b].iter().sum::<P::Fr>(), a + b);
+    assert_eq!([a, b].into_iter().product::<P::Fr>(), a * b);
+
+    assert_eq!(P::Fr::TWO_INV * P::Fr::from(2), P::Fr::ONE);
+    assert_eq!(P::Fr::ROOT_OF_UNITY * P::Fr::ROOT_OF_UNITY_INV, P::Fr::ONE);
+    let mut root = P::Fr::ROOT_OF_UNITY;
+    for _ in 0..P::Fr::S {
+      assert_ne!(root, P::Fr::ONE);
+      root = root.square();
+    }
+    assert_eq!(root, P::Fr::ONE);
+    assert_eq!(
+      P::Fr::DELTA,
+      P::Fr::MULTIPLICATIVE_GENERATOR.pow_vartime([1u64 << P::Fr::S])
+    );
+    assert_eq!(P::Fr::NUM_BITS as usize, 8 * r.len() - r[0].leading_zeros() as usize);
+    let ones = |bits: u32| {
+      let mut bytes = vec![0u8; r.len()];
+      for bit in 0..bits as usize {
+        bytes[r.len() - 1 - bit / 8] |= 1 << (bit % 8);
+      }
+      repr(&bytes)
+    };
+    assert!(bool::from(P::Fr::from_repr(ones(P::Fr::CAPACITY)).is_some()));
+    assert!(bool::from(P::Fr::from_repr(ones(P::Fr::CAPACITY + 1)).is_none()));
+  }
+
+  #[rstest]
+  #[case::p509(assert_scalar_field::<Params>)]
+  fn scalar_field(#[case] assertion: fn()) {
+    assertion();
+  }
+}

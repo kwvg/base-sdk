@@ -253,3 +253,85 @@ impl<P: Bls24Params> Fp24<P> {
     Self::new(low + high.mul_by_s(), cross)
   }
 }
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  use crate::p509::Params;
+  use crate::prelude::*;
+  use crate::tests::{be_words, modulus_be, sample_fp, sample_fp24, sample_fp4};
+
+  use rstest::rstest;
+
+  fn check_field<F: Element>(elements: &[F]) {
+    let [a, b, c] = [elements[0], elements[1], elements[2]];
+    assert_eq!((a * b) * c, a * (b * c));
+    assert_eq!(a * b, b * a);
+    assert_eq!(a * (b + c), a * b + a * c);
+    assert_eq!(a * (b - c), a * b - a * c);
+    assert_eq!(a.square(), a * a);
+    assert_eq!(a.double(), a + a);
+    assert_eq!(a * F::ONE, a);
+    assert_eq!(a + -a, F::ZERO);
+    assert_eq!(a * a.invert().unwrap(), F::ONE);
+    assert!(bool::from(F::ZERO.invert().is_none()));
+    assert!(bool::from(F::ZERO.is_zero()) && !bool::from(a.is_zero()));
+    assert_ne!(F::ONE, F::ZERO);
+    assert!(bool::from(a.ct_eq(&a)) && !bool::from(a.ct_eq(&(a + F::ONE))));
+    assert_eq!(a.pow_vartime(&[5]), a.square().square() * a);
+    assert_eq!(a.pow_vartime(&[0, 1]), (0..64).fold(a, |x, _| x.square()));
+  }
+
+  /// The extensions are fields that adjoin the roots the tower names.
+  fn assert_tower_is_a_field<P: Bls24Params>() {
+    let fp4 = sample_fp4::<P>(18);
+    let fp2: Vec<Fp2<P>> = fp4.iter().map(|a| a.c0).collect();
+    let fp12: Vec<Fp12<P>> = fp4.chunks(3).map(|c| Fp12::new(c[0], c[1], c[2])).collect();
+    let fp24: Vec<Fp24<P>> = fp12.chunks(2).map(|c| Fp24::new(c[0], c[1])).collect();
+    check_field(&sample_fp::<P>(3));
+    check_field(&fp2);
+    check_field(&fp4);
+    check_field(&fp12);
+    check_field(&fp24);
+
+    let u = Fp2::<P>::new(P::Fp::ZERO, P::Fp::ONE);
+    assert_eq!(u.square(), -Fp2::ONE);
+    let v = Fp4::<P>::new(Fp2::ZERO, Fp2::ONE);
+    assert_eq!(v.square(), Fp4::new(Fp2::ONE + u, Fp2::ZERO));
+    assert_eq!(Fp4Config::<P>::mul_by_non_residue(u), (Fp2::ONE + u) * u);
+    let s = Fp12::<P>::new(Fp4::ZERO, Fp4::ONE, Fp4::ZERO);
+    assert_eq!(s * s * s, Fp12::new(v, Fp4::ZERO, Fp4::ZERO));
+    let mut coefficients = [Fp4::ZERO; 6];
+    coefficients[1] = Fp4::ONE;
+    let w = Fp24::<P>::from_coefficients(coefficients);
+    assert_eq!(w.square(), Fp24::new(s, Fp12::ZERO));
+    for a in &fp24[..2] {
+      assert_eq!(Fp24::from_coefficients(a.coefficients()), *a);
+      assert_eq!(a.conjugate(), a.frobenius_k(12));
+    }
+  }
+
+  #[rstest]
+  #[case::p509(assert_tower_is_a_field::<Params>)]
+  fn tower_is_a_field(#[case] assertion: fn()) {
+    assertion();
+  }
+
+  /// The Frobenius constants give the power to `p`.
+  fn assert_frobenius_is_the_power_to_the_prime<P: Bls24Params>() {
+    let p = be_words(&modulus_be::<P>());
+    for a in sample_fp4::<P>(2) {
+      assert_eq!(a.frobenius(), a.pow_vartime(&p));
+    }
+    for a in sample_fp24::<P>(1) {
+      assert_eq!(a.frobenius(), a.pow_vartime(&p));
+      assert_eq!(a.frobenius_k(2), a.pow_vartime(&p).pow_vartime(&p));
+    }
+  }
+
+  #[rstest]
+  #[case::p509(assert_frobenius_is_the_power_to_the_prime::<Params>)]
+  fn frobenius_is_the_power_to_the_prime(#[case] assertion: fn()) {
+    assertion();
+  }
+}

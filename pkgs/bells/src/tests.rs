@@ -7,7 +7,6 @@
 //! Common test definitions.
 
 pub(crate) mod encoding;
-pub(crate) mod fields;
 pub(crate) mod groups;
 pub(crate) mod hash;
 pub(crate) mod pairing;
