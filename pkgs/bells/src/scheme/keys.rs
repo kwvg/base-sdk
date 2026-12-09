@@ -208,8 +208,11 @@ mod tests {
   use crate::group::G1;
   use crate::p509::Params;
   use crate::tests::{key, order_be};
+  use crate::util::Repr;
 
+  use dash_dev::{arr_from_hex, vec_from_hex, Corpus};
   use rstest::rstest;
+  use serde::Deserialize;
 
   /// KeyGen, the encoding of secret keys and SkToPk.
   fn assert_secret_keys<P: Bls24Params>() {
@@ -300,5 +303,48 @@ mod tests {
   #[case::p509(assert_verify::<Params>)]
   fn verify(#[case] assertion: fn()) {
     assertion();
+  }
+
+  #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
+  struct KeyGenVector {
+    ikm: String,
+    key_info: String,
+    sk: String,
+  }
+
+  /// KeyGen against `contrib/gen_keygen.py`.
+  #[rstest]
+  fn keygen() {
+    for v in Corpus::open(env!("CARGO_MANIFEST_DIR"), "keygen_bls24_509").vectors::<KeyGenVector>("keygen") {
+      let sk = SecretKey::<Params>::key_gen(&vec_from_hex(&v.ikm), &vec_from_hex(&v.key_info)).unwrap();
+      assert_eq!(sk.to_bytes().as_slice(), vec_from_hex(&v.sk), "{v:?}");
+      assert_eq!(SecretKey::<Params>::from_bytes(&vec_from_hex(&v.sk)), Ok(sk));
+    }
+  }
+
+  #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
+  struct SignVector {
+    sk: String,
+    msg: String,
+    pk: String,
+    sig: String,
+    pop: String,
+  }
+
+  /// SkToPk, Sign and PopProve against RELIC, and their verification.
+  #[rstest]
+  fn relic_sign() {
+    for v in Corpus::open(env!("CARGO_MANIFEST_DIR"), "oracle_bls24_509_relic").vectors::<SignVector>("sign") {
+      let sk = SecretKey::<Params>::from_bytes(&vec_from_hex(&v.sk)).unwrap();
+      let msg = vec_from_hex(&v.msg);
+      let pk = PublicKey::from_bytes(&Repr(arr_from_hex(&v.pk))).unwrap();
+      let sig = Signature::from_bytes(&Repr(arr_from_hex(&v.sig))).unwrap();
+      let pop = Signature::from_bytes(&Repr(arr_from_hex(&v.pop))).unwrap();
+      assert_eq!(sk.public_key(), pk, "{v:?}");
+      assert_eq!(sk.sign(&msg), sig, "{v:?}");
+      assert_eq!(sk.prove_possession(), pop, "{v:?}");
+      assert_eq!(pk.verify(&msg, &sig), Ok(()));
+      assert_eq!(pk.verify_possession(&pop), Ok(()));
+    }
   }
 }

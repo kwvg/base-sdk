@@ -9,14 +9,18 @@
 use crate::curve::Projective;
 use crate::encoding::lift_x;
 use crate::field::Element;
-use crate::group::G2Curve;
+use crate::group::{G2Curve, G2};
 use crate::h2c::hash_to_field;
+use crate::p509::{Fp, Fr, Params};
 use crate::params::{BaseField, Bls24Params, ScalarField};
 use crate::prelude::*;
 use crate::scheme::SecretKey;
 use crate::tower::{Fp24, Fp4};
 
 use crypto_bigint::{NonZero, U4096};
+use dash_dev::vec_from_hex;
+use ff::Field;
+use serde::Deserialize;
 
 /// A secret key that depends on `seed` alone.
 pub(crate) fn key<P: Bls24Params>(seed: u8) -> SecretKey<P> {
@@ -134,3 +138,32 @@ impl rand_core::TryRng for TestRng {
 }
 
 impl rand_core::TryCryptoRng for TestRng {}
+
+/// A multiple of kamel78's generators, in affine coordinates.
+#[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
+pub(crate) struct KamelMultiple {
+  pub(crate) k: String,
+  pub(crate) g1: [String; 2],
+  pub(crate) g2: [[String; 4]; 2],
+}
+
+/// An element of `Fp4` from kamel78's coefficients.
+pub(crate) fn kamel_fp4(coefficients: &[String; 4]) -> Fp4<Params> {
+  Fp4::from_coefficients(
+    coefficients
+      .each_ref()
+      .map(|c| Fp::from_be_bytes(&vec_from_hex(c)).unwrap()),
+  )
+}
+
+/// kamel78's generator of G2, which is not RELIC's, from its multiple by one.
+pub(crate) fn kamel_g2(vectors: &[KamelMultiple]) -> G2<Params> {
+  let one = vectors
+    .iter()
+    .find(|v| Fr::from_be_bytes_reduced(&vec_from_hex(&v.k)) == Fr::ONE)
+    .unwrap();
+  let point = G2(Projective::from_affine(kamel_fp4(&one.g2[0]), kamel_fp4(&one.g2[1])));
+  assert!(bool::from(point.0.is_on_curve()) && !bool::from(point.0.is_identity()));
+  assert!(bool::from(point.0.mul_vartime_be(&order_be::<Params>()).is_identity()));
+  point
+}

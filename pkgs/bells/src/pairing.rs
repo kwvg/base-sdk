@@ -167,13 +167,16 @@ pub(crate) fn pairing_product_is_one<P: Bls24Params>(pairs: &[(G1<P>, G2<P>)]) -
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::p509::Params;
-  use crate::tests::{be_words, modulus_be, order_be, sample_fp24, wide, TestRng};
+  use crate::p509::{Fp, Fr, Params};
+  use crate::params::{BaseField, ScalarField};
+  use crate::tests::{be_words, kamel_g2, modulus_be, order_be, sample_fp24, wide, KamelMultiple, TestRng};
 
   use crypto_bigint::U4096;
+  use dash_dev::{vec_from_hex, Corpus};
   use ff::Field;
   use group::Group;
   use rstest::rstest;
+  use serde::Deserialize;
 
   /// The pairing of one pair.
   fn pairing<P: Bls24Params>(a: &G1<P>, b: &G2<P>) -> Fp24<P> {
@@ -254,5 +257,55 @@ mod tests {
   #[case::p509(assert_bilinearity::<Params>)]
   fn bilinearity(#[case] assertion: fn()) {
     assertion();
+  }
+
+  #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
+  struct PairingVector {
+    a: String,
+    b: String,
+    out: Vec<String>,
+  }
+
+  /// The pairing against RELIC's, with the scalars on either point or on both.
+  #[rstest]
+  fn relic_pairing() {
+    let (g1, g2) = (G1::<Params>::generator(), G2::<Params>::generator());
+    for v in Corpus::open(env!("CARGO_MANIFEST_DIR"), "oracle_bls24_509_relic").vectors::<PairingVector>("pairing") {
+      let a = Fr::from_be_bytes_reduced(&vec_from_hex(&v.a));
+      let b = Fr::from_be_bytes_reduced(&vec_from_hex(&v.b));
+      let coefficients: Vec<Fp4<Params>> = v
+        .out
+        .chunks(4)
+        .map(|c| Fp4::from_coefficients([0, 1, 2, 3].map(|k| Fp::from_be_bytes(&vec_from_hex(&c[k])).unwrap())))
+        .collect();
+      let expected = Fp24::from_coefficients([0, 1, 2, 3, 4, 5].map(|k| coefficients[k]));
+      assert_eq!(pairing(&(g1 * a), &(g2 * b)), expected, "{v:?}");
+      assert_eq!(pairing(&(g1 * (a * b)), &g2), expected, "{v:?}");
+      assert_eq!(pairing(&g1, &(g2 * (a * b))), expected, "{v:?}");
+    }
+  }
+
+  #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
+  struct KamelPairing {
+    a: String,
+    b: String,
+    trace: String,
+  }
+
+  /// The pairing against kamel78's, by its trace over the base field.
+  #[rstest]
+  fn kamel_pairing() {
+    let corpus = Corpus::open(env!("CARGO_MANIFEST_DIR"), "oracle_bls24_509_kamel");
+    let g2 = kamel_g2(&corpus.vectors::<KamelMultiple>("mul"));
+    for v in corpus.vectors::<KamelPairing>("pair") {
+      let a = G1::<Params>::generator() * Fr::from_be_bytes_reduced(&vec_from_hex(&v.a));
+      let mut e = pairing(&a, &(g2 * Fr::from_be_bytes_reduced(&vec_from_hex(&v.b))));
+      let mut trace = Fp::ZERO;
+      for _ in 0..24 {
+        trace = trace + e.coefficients()[0].coefficients()[0];
+        e = e.frobenius();
+      }
+      assert_eq!(trace, Fp::from_be_bytes(&vec_from_hex(&v.trace)).unwrap(), "{v:?}");
+    }
   }
 }

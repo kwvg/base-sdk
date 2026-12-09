@@ -1,0 +1,41 @@
+// pkgs/bells/contrib/gen_keygen.py, 2026-12-09T04:53:53Z
+{
+  "keygen": [
+    {
+      "comment": "32 bytes of ikm, no key_info",
+      "ikm": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "key_info": "",
+      "sk": "00a5cf807bde80bb1cb9be7477e9693f9a9a729d541451f72abf15e18efc251cacb317b7e417ce4a4c0980293749e2f70252fff3"
+    },
+    {
+      "comment": "32 bytes of ikm, a key_info",
+      "ikm": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "key_info": "62656c6c73",
+      "sk": "00db3ff6bb1a487bf183fa6ffcc2ce170c141e61e5367d6b9a87b6effe1f3cf41aee9b862b3a8851fa961d67341192ae4cafd9c8"
+    },
+    {
+      "comment": "32 bytes of 0xff, no key_info",
+      "ikm": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "key_info": "",
+      "sk": "00224187a348d517dbdcdb40be93d4af6a75377e625a718567800f3f55760071234880a08da6ed0a0f10d036c3042fb7b993769b"
+    },
+    {
+      "comment": "32 bytes of 0xff, a key_info",
+      "ikm": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "key_info": "62656c6c73",
+      "sk": "00848bdeff9e3bac832ad1b587937f6503fe6a9c384e7ff4276636c08258a37aa4a46520a35a9ef0878077409c83c4edbda24f33"
+    },
+    {
+      "comment": "64 bytes of ikm, no key_info",
+      "ikm": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+      "key_info": "",
+      "sk": "002b4e565ce8a38f4163d6d4aaa70d184a45db2336aa680c08f0c3d8b8c838358572e8d86a2aac38d952fcbd2b64ae96faeb5168"
+    },
+    {
+      "comment": "64 bytes of ikm, a key_info",
+      "ikm": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+      "key_info": "62656c6c73",
+      "sk": "00840db8d3710a07e577f9fab07f252a3418a10be7da425fa92762dcda5c166adf85158f85cc3990ecc2b39ab99e31a387514ace"
+    }
+  ]
+}

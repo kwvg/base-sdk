@@ -157,13 +157,20 @@ impl_group!(
 mod tests {
   use super::*;
   use crate::h2c::map_to_curve;
-  use crate::p509::Params;
+  use crate::p509::{Fp, Fr, Params};
+  use crate::params::ScalarField;
   use crate::prelude::*;
-  use crate::tests::{exact_div, modulus_be, order_be, sample_fp, sample_twist_points, wide, TestRng};
+  use crate::scheme::{PublicKey, Signature};
+  use crate::tests::{
+    exact_div, kamel_fp4, kamel_g2, modulus_be, order_be, sample_fp, sample_twist_points, wide, KamelMultiple, TestRng,
+  };
+  use crate::util::Repr;
 
   use crypto_bigint::{NonZero, U4096};
+  use dash_dev::{arr_from_hex, vec_from_hex, Corpus};
   use group::{Group, GroupEncoding};
   use rstest::rstest;
+  use serde::Deserialize;
 
   /// Of the sextic twists over `Fp4`, one has an order `r` divides. Its
   /// cofactor is prime to that of G1, which the check `psi(Q) = [u]Q` needs,
@@ -357,5 +364,44 @@ mod tests {
   #[case::p509(assert_vsss_feldman::<Params>)]
   fn vsss_feldman(#[case] assertion: fn()) {
     assertion();
+  }
+
+  #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
+  struct MultipleVector {
+    k: String,
+    out: String,
+  }
+
+  /// Multiples of the generators against RELIC.
+  #[rstest]
+  fn relic_multiples() {
+    let corpus = Corpus::open(env!("CARGO_MANIFEST_DIR"), "oracle_bls24_509_relic");
+    for v in corpus.vectors::<MultipleVector>("mul_g1") {
+      let point = G1::<Params>::generator() * Fr::from_be_bytes_reduced(&vec_from_hex(&v.k));
+      assert_eq!(Signature(point).to_bytes(), Repr(arr_from_hex(&v.out)), "{v:?}");
+    }
+    for v in corpus.vectors::<MultipleVector>("mul_g2") {
+      let point = G2::<Params>::generator() * Fr::from_be_bytes_reduced(&vec_from_hex(&v.k));
+      assert_eq!(PublicKey(point).to_bytes(), Repr(arr_from_hex(&v.out)), "{v:?}");
+    }
+  }
+
+  /// Multiples of the generators against kamel78's, as affine coordinates.
+  #[rstest]
+  fn kamel_multiples() {
+    let corpus = Corpus::open(env!("CARGO_MANIFEST_DIR"), "oracle_bls24_509_kamel");
+    let vectors = corpus.vectors::<KamelMultiple>("mul");
+    let g2 = kamel_g2(&vectors);
+    for v in vectors {
+      let k = Fr::from_be_bytes_reduced(&vec_from_hex(&v.k));
+      let p1 = (G1::<Params>::generator() * k).0.affine().unwrap();
+      assert_eq!(
+        [p1.x, p1.y],
+        v.g1.each_ref().map(|c| Fp::from_be_bytes(&vec_from_hex(c)).unwrap()),
+        "{v:?}"
+      );
+      let p2 = (g2 * k).0.affine().unwrap();
+      assert_eq!([p2.x, p2.y], v.g2.each_ref().map(kamel_fp4), "{v:?}");
+    }
   }
 }

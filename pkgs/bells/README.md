@@ -45,6 +45,9 @@ bells = "0.1.0-beta"
 | Identity | Decodes, KeyValidate refuses it as a public key | Section 5.6.2 of [draft-irtf-cfrg-pairing-friendly-curves-16][pfc] |
 | Zero scalar | `Fr` reads it, `SecretKey` refuses it | Section 5.6.3 of [draft-irtf-cfrg-pairing-friendly-curves-16][pfc], `1 <= SK < r` of section 2.3 of [draft-irtf-cfrg-bls-signature-07][bls] |
 | Threshold | `Signature::recover`, `PublicKey::derive_share` | Outside [draft-irtf-cfrg-bls-signature-07][bls]. Refuses fewer than two shares, zero or repeated ids, and inputs or results at infinity |
+| Oracle | [RELIC `97db921b`][relic] | `hash_to_curve` under both DSTs, multiples of the generators, SkToPk, Sign, PopProve, aggregate verification, recovery, decoding, the pairing |
+| Oracle | [kamel78/efficient-rust-pairings `bc646242`][kamel] | Multiples of its own generator of G2, the trace of the pairing |
+| Oracle | `contrib/gen_keygen.py` | KeyGen, with HKDF from the Python standard library |
 
 ## License
 
@@ -54,5 +57,6 @@ read a copy of the license terms, visit <https://opensource.org/license/MIT>.
 [bls]: https://datatracker.ietf.org/doc/draft-irtf-cfrg-bls-signature/07/
 [cln]: https://eprint.iacr.org/2011/465
 [h2c]: https://datatracker.ietf.org/doc/rfc9380
+[kamel]: https://github.com/kamel78/efficient-rust-pairings/tree/bc646242
 [pfc]: https://datatracker.ietf.org/doc/draft-irtf-cfrg-pairing-friendly-curves/16/
 [relic]: https://github.com/relic-toolkit/relic/tree/97db921b
