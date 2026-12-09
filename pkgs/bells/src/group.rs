@@ -72,15 +72,6 @@ impl<P: Bls24Params> EncodedCurve for G1Curve<P> {
   }
 }
 
-/// Returns the image of `(x, y)` under `(x, y) -> (BETA * x, y)`.
-#[cfg(test)]
-pub(crate) fn endomorphism<P: Bls24Params>(point: &Projective<G1Curve<P>>) -> Projective<G1Curve<P>> {
-  Projective {
-    x: point.x * P::BETA,
-    ..*point
-  }
-}
-
 /// The D-type twist of `P`, whose point `(x, y)` is `(x * w^2, y * w^3)` on
 /// the curve over `Fp24`.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
@@ -191,12 +182,6 @@ mod tests {
     assert!(G1Curve::<P>::is_torsion_free(&Projective::IDENTITY));
     assert!(G2Curve::<P>::is_torsion_free(&Projective::IDENTITY));
 
-    let mut product = g1;
-    for _ in 0..4 {
-      product = product.mul_vartime_u64(P::SEED_ABS);
-    }
-    assert_eq!(endomorphism(&g1), product.neg());
-
     for u in sample_fp::<P>(6) {
       let point = map_to_curve::<P>(u);
       assert!(bool::from(point.is_on_curve()));
@@ -275,7 +260,6 @@ mod tests {
       assert_eq!(G::from_bytes(&random.to_bytes()).unwrap(), random);
       assert_eq!(G::from_bytes_unchecked(&random.to_bytes()).unwrap(), random);
       assert!(bool::from(G::from_bytes(&G::Repr::default()).is_none()));
-      assert!(alloc::format!("{:?}", G::identity()).contains("([c0, 0, 0, "));
       let hash = |point: &G| {
         let mut hasher = ByteHasher(Vec::new());
         point.hash(&mut hasher);

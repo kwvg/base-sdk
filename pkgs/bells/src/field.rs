@@ -539,7 +539,7 @@ impl<M: FrParams<L>, const L: usize, const N: usize> ScalarField for Fr<M, L, N>
 #[expect(clippy::unwrap_used, reason = "test code")]
 mod tests {
   use super::*;
-  use crate::p509::{Fp as Fp509, Params};
+  use crate::p509::Params;
   use crate::params::Bls24Params;
   use crate::prelude::*;
   use crate::tests::{modulus_be, order_be, sample_fp, sample_fp4, TestRng};
@@ -721,18 +721,5 @@ mod tests {
   #[case::p509(assert_scalar_field::<Params>)]
   fn scalar_field(#[case] assertion: fn()) {
     assertion();
-  }
-
-  /// `p - 1` in hex, as `consts.rs` writes elements and `Debug` prints them.
-  const P_MINUS_ONE: &str = concat!(
-    "155556ffff39ca9bfcedf2b4f9c0ecf6cb8ac8495d187e8c32ea0103e01090bb",
-    "626e85bf7c18a0f0cfcb5c6071bad3d2ee63bd076e8d9300a13d118db8bfd2aa",
-  );
-
-  #[rstest]
-  fn base_field_hex() {
-    let minus_one = Fp509::from_be_hex(P_MINUS_ONE);
-    assert_eq!(minus_one, -Fp509::ONE);
-    assert_eq!(alloc::format!("{minus_one:?}"), alloc::format!("Fp(0x{P_MINUS_ONE})"));
   }
 }

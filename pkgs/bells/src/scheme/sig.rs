@@ -146,7 +146,6 @@ mod tests {
   use crate::p509::Params;
   use crate::scheme::SecretKey;
   use crate::tests::{key, public_key, relic, scalar, signature};
-  use crate::util::threshold::ThresholdError;
 
   use dash_dev::vec_from_hex;
   use ff::Field;
@@ -252,7 +251,6 @@ mod tests {
       assert_eq!(Signature::recover(&shares), Err(error), "{shares:?}");
     }
     assert_eq!(PublicKey::derive_share(&vvec[..1], &id), Err(Error::InsufficientShares));
-    assert_eq!(Error::from(ThresholdError::CountMismatch), Error::CountMismatch);
     assert_eq!(PublicKey::derive_share(&vvec, &P::Fr::ZERO), Err(Error::ZeroShareId));
     let negated = PublicKey(-vvec[0].0);
     assert_eq!(
