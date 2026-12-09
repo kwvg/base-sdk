@@ -6,6 +6,7 @@
 
 //! Prime fields and quadratic extensions of a BLS24 curve.
 
+use crate::macros::{impl_coefficient_ops, impl_monty_ops};
 use crate::params::{BaseField, ScalarField};
 use crate::util::Repr;
 
@@ -120,29 +121,7 @@ impl<C: QuadraticConfig> Quadratic<C> {
   }
 }
 
-impl<C: QuadraticConfig> Add for Quadratic<C> {
-  type Output = Self;
-
-  fn add(self, rhs: Self) -> Self {
-    Self::new(self.c0 + rhs.c0, self.c1 + rhs.c1)
-  }
-}
-
-impl<C: QuadraticConfig> Sub for Quadratic<C> {
-  type Output = Self;
-
-  fn sub(self, rhs: Self) -> Self {
-    Self::new(self.c0 - rhs.c0, self.c1 - rhs.c1)
-  }
-}
-
-impl<C: QuadraticConfig> Neg for Quadratic<C> {
-  type Output = Self;
-
-  fn neg(self) -> Self {
-    Self::new(-self.c0, -self.c1)
-  }
-}
+impl_coefficient_ops!([C: QuadraticConfig] Quadratic<C> { c0, c1 });
 
 impl<C: QuadraticConfig> Mul for Quadratic<C> {
   type Output = Self;
@@ -152,21 +131,6 @@ impl<C: QuadraticConfig> Mul for Quadratic<C> {
     let high = self.c1 * rhs.c1;
     let cross = (self.c0 + self.c1) * (rhs.c0 + rhs.c1) - low - high;
     Self::new(low + C::mul_by_non_residue(high), cross)
-  }
-}
-
-impl<C: QuadraticConfig> ConditionallySelectable for Quadratic<C> {
-  fn conditional_select(a: &Self, b: &Self, choice: Choice) -> Self {
-    Self::new(
-      C::Base::conditional_select(&a.c0, &b.c0, choice),
-      C::Base::conditional_select(&a.c1, &b.c1, choice),
-    )
-  }
-}
-
-impl<C: QuadraticConfig> ConstantTimeEq for Quadratic<C> {
-  fn ct_eq(&self, other: &Self) -> Choice {
-    self.c0.ct_eq(&other.c0) & self.c1.ct_eq(&other.c1)
   }
 }
 
@@ -293,49 +257,7 @@ impl<M: FpParams<L>, const L: usize> Debug for Fp<M, L> {
   }
 }
 
-impl<M: FpParams<L>, const L: usize> Add for Fp<M, L> {
-  type Output = Self;
-
-  fn add(self, rhs: Self) -> Self {
-    Self(self.0.add(&rhs.0))
-  }
-}
-
-impl<M: FpParams<L>, const L: usize> Sub for Fp<M, L> {
-  type Output = Self;
-
-  fn sub(self, rhs: Self) -> Self {
-    Self(self.0.sub(&rhs.0))
-  }
-}
-
-impl<M: FpParams<L>, const L: usize> Mul for Fp<M, L> {
-  type Output = Self;
-
-  fn mul(self, rhs: Self) -> Self {
-    Self(self.0.mul(&rhs.0))
-  }
-}
-
-impl<M: FpParams<L>, const L: usize> Neg for Fp<M, L> {
-  type Output = Self;
-
-  fn neg(self) -> Self {
-    Self(self.0.neg())
-  }
-}
-
-impl<M: FpParams<L>, const L: usize> ConditionallySelectable for Fp<M, L> {
-  fn conditional_select(a: &Self, b: &Self, choice: Choice) -> Self {
-    Self(ConstMontyForm::conditional_select(&a.0, &b.0, choice))
-  }
-}
-
-impl<M: FpParams<L>, const L: usize> ConstantTimeEq for Fp<M, L> {
-  fn ct_eq(&self, other: &Self) -> Choice {
-    self.0.ct_eq(&other.0)
-  }
-}
+impl_monty_ops!([M: FpParams<L>, const L: usize] Fp<M, L>);
 
 impl<M: FpParams<L>, const L: usize> Element for Fp<M, L> {
   const ZERO: Self = Self::from_u64(0);
@@ -495,37 +417,7 @@ impl<M: FrParams<L>, const L: usize, const N: usize> From<u64> for Fr<M, L, N> {
   }
 }
 
-impl<M: FrParams<L>, const L: usize, const N: usize> Add for Fr<M, L, N> {
-  type Output = Self;
-
-  fn add(self, rhs: Self) -> Self {
-    Self(self.0.add(&rhs.0))
-  }
-}
-
-impl<M: FrParams<L>, const L: usize, const N: usize> Sub for Fr<M, L, N> {
-  type Output = Self;
-
-  fn sub(self, rhs: Self) -> Self {
-    Self(self.0.sub(&rhs.0))
-  }
-}
-
-impl<M: FrParams<L>, const L: usize, const N: usize> Mul for Fr<M, L, N> {
-  type Output = Self;
-
-  fn mul(self, rhs: Self) -> Self {
-    Self(self.0.mul(&rhs.0))
-  }
-}
-
-impl<M: FrParams<L>, const L: usize, const N: usize> Neg for Fr<M, L, N> {
-  type Output = Self;
-
-  fn neg(self) -> Self {
-    Self(self.0.neg())
-  }
-}
+impl_monty_ops!([M: FrParams<L>, const L: usize, const N: usize] Fr<M, L, N>);
 
 crate::util::impl_ref_ops!(
   [M: FrParams<L>, const L: usize, const N: usize] Fr<M, L, N>:
@@ -538,18 +430,6 @@ crate::util::impl_folds!(
   Sum sum Add add <Self as Field>::ZERO,
   Product product Mul mul <Self as Field>::ONE,
 );
-
-impl<M: FrParams<L>, const L: usize, const N: usize> ConditionallySelectable for Fr<M, L, N> {
-  fn conditional_select(a: &Self, b: &Self, choice: Choice) -> Self {
-    Self(ConstMontyForm::conditional_select(&a.0, &b.0, choice))
-  }
-}
-
-impl<M: FrParams<L>, const L: usize, const N: usize> ConstantTimeEq for Fr<M, L, N> {
-  fn ct_eq(&self, other: &Self) -> Choice {
-    self.0.ct_eq(&other.0)
-  }
-}
 
 impl<M: FrParams<L>, const L: usize, const N: usize> Field for Fr<M, L, N> {
   const ZERO: Self = Self(ConstMontyForm::ZERO);

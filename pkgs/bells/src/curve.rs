@@ -7,6 +7,7 @@
 //! Projective points of `y^2 = x^3 + b` and their group law.
 
 use crate::field::{Element, SignedField};
+use crate::macros::impl_coefficient_ops;
 use crate::params::{naf, ScalarField};
 
 use ff::PrimeField;
@@ -170,15 +171,7 @@ impl<C: CurveSpec> Projective<C> {
   }
 }
 
-impl<C: CurveSpec> ConditionallySelectable for Projective<C> {
-  fn conditional_select(a: &Self, b: &Self, choice: Choice) -> Self {
-    Self {
-      x: C::Base::conditional_select(&a.x, &b.x, choice),
-      y: C::Base::conditional_select(&a.y, &b.y, choice),
-      z: C::Base::conditional_select(&a.z, &b.z, choice),
-    }
-  }
-}
+impl_coefficient_ops!(@select [C: CurveSpec] Projective<C> { x, y, z });
 
 impl<C: CurveSpec> ConstantTimeEq for Projective<C> {
   fn ct_eq(&self, other: &Self) -> Choice {

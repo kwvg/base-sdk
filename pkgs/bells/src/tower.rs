@@ -7,6 +7,7 @@
 //! Extension fields of a BLS24 curve.
 
 use crate::field::{Element, Quadratic, QuadraticConfig};
+use crate::macros::impl_coefficient_ops;
 use crate::params::Bls24Params;
 
 use subtle::{Choice, ConditionallySelectable, ConstantTimeEq, CtOption};
@@ -112,29 +113,7 @@ impl<P: Bls24Params> Fp12<P> {
   }
 }
 
-impl<P: Bls24Params> Add for Fp12<P> {
-  type Output = Self;
-
-  fn add(self, rhs: Self) -> Self {
-    Self::new(self.c0 + rhs.c0, self.c1 + rhs.c1, self.c2 + rhs.c2)
-  }
-}
-
-impl<P: Bls24Params> Sub for Fp12<P> {
-  type Output = Self;
-
-  fn sub(self, rhs: Self) -> Self {
-    Self::new(self.c0 - rhs.c0, self.c1 - rhs.c1, self.c2 - rhs.c2)
-  }
-}
-
-impl<P: Bls24Params> Neg for Fp12<P> {
-  type Output = Self;
-
-  fn neg(self) -> Self {
-    Self::new(-self.c0, -self.c1, -self.c2)
-  }
-}
+impl_coefficient_ops!([P: Bls24Params] Fp12<P> { c0, c1, c2 });
 
 impl<P: Bls24Params> Mul for Fp12<P> {
   type Output = Self;
@@ -147,22 +126,6 @@ impl<P: Bls24Params> Mul for Fp12<P> {
     let c1 = (self.c0 + self.c1) * (rhs.c0 + rhs.c1) - v0 - v1 + v2.mul_by_v();
     let c2 = (self.c0 + self.c2) * (rhs.c0 + rhs.c2) - v0 - v2 + v1;
     Self::new(c0, c1, c2)
-  }
-}
-
-impl<P: Bls24Params> ConditionallySelectable for Fp12<P> {
-  fn conditional_select(a: &Self, b: &Self, choice: Choice) -> Self {
-    Self::new(
-      Fp4::conditional_select(&a.c0, &b.c0, choice),
-      Fp4::conditional_select(&a.c1, &b.c1, choice),
-      Fp4::conditional_select(&a.c2, &b.c2, choice),
-    )
-  }
-}
-
-impl<P: Bls24Params> ConstantTimeEq for Fp12<P> {
-  fn ct_eq(&self, other: &Self) -> Choice {
-    self.c0.ct_eq(&other.c0) & self.c1.ct_eq(&other.c1) & self.c2.ct_eq(&other.c2)
   }
 }
 
