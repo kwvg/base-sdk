@@ -15,7 +15,7 @@ use crate::h2c::hash_to_g1;
 use crate::params::{BaseField, ScalarField};
 use crate::prelude::*;
 use crate::scheme::{PublicKey, SecretKey, Signature};
-use crate::tests::{corpus, order_be, pairing, repr_from_hex, scheme};
+use crate::tests::{corpus, order_be, pairing, repr_from_hex};
 use crate::tower::Fp4;
 
 use dash_dev::{vec_from_hex, Corpus};
@@ -27,10 +27,6 @@ use serde::Deserialize;
 #[rstest]
 #[case::final_exponent(pairing::final_exponent::<Params>)]
 #[case::bilinearity(pairing::bilinearity::<Params>)]
-#[case::secret_keys(scheme::secret_keys::<Params>)]
-#[case::verify(scheme::verify::<Params>)]
-#[case::aggregates(scheme::aggregates::<Params>)]
-#[case::threshold(scheme::threshold::<Params>)]
 fn laws(#[case] law: fn()) {
   law();
 }

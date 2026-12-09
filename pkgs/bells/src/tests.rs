@@ -7,7 +7,6 @@
 //! Common test definitions.
 
 pub(crate) mod pairing;
-pub(crate) mod scheme;
 
 use crate::curve::Projective;
 use crate::encoding::lift_x;
@@ -16,6 +15,7 @@ use crate::group::G2Curve;
 use crate::h2c::hash_to_field;
 use crate::params::{BaseField, Bls24Params, ScalarField};
 use crate::prelude::*;
+use crate::scheme::SecretKey;
 use crate::tower::{Fp24, Fp4};
 
 use dash_dev::{vec_from_hex, Corpus};
@@ -31,6 +31,11 @@ pub(crate) fn repr_from_hex<R: AsMut<[u8]> + Default>(hex: &str) -> R {
   let mut repr = R::default();
   repr.as_mut().copy_from_slice(&bytes);
   repr
+}
+
+/// A secret key that depends on `seed` alone.
+pub(crate) fn key<P: Bls24Params>(seed: u8) -> SecretKey<P> {
+  SecretKey::key_gen(&[seed; 32], b"").unwrap()
 }
 
 /// Elements of the base field that depend on `count` alone.

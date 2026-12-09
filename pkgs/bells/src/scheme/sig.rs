@@ -138,3 +138,130 @@ impl<P: Bls24Params> PublicKey<P> {
     Ok(Self(share))
   }
 }
+
+#[cfg(test)]
+#[expect(clippy::unwrap_used, reason = "test code")]
+mod tests {
+  use super::*;
+  use crate::p509::Params;
+  use crate::scheme::SecretKey;
+  use crate::tests::key;
+  use crate::util::threshold::ThresholdError;
+
+  use ff::Field;
+  use rstest::rstest;
+
+  /// Aggregate, FastAggregateVerify and AggregateVerify.
+  fn assert_aggregates<P: Bls24Params>() {
+    let sks: Vec<SecretKey<P>> = (1..=3).map(key::<P>).collect();
+    let pks: Vec<PublicKey<P>> = sks.iter().map(SecretKey::public_key).collect();
+    let refs: Vec<&PublicKey<P>> = pks.iter().collect();
+    let infinity = PublicKey::<P>(G2::infinity());
+    let negated = PublicKey::<P>(-pks[0].0);
+    let aggregate = |messages: &[&[u8]], sks: &[SecretKey<P>]| {
+      let sigs: Vec<Signature<P>> = sks.iter().zip(messages).map(|(sk, m)| sk.sign(m)).collect();
+      Signature::aggregate(&sigs.iter().collect::<Vec<_>>()).unwrap()
+    };
+    assert_eq!(Signature::<P>::aggregate(&[]), Err(Error::EmptyInput));
+
+    let same = aggregate(&[b"m".as_slice(); 3], &sks);
+    let sum: G1<P> = sks.iter().map(|sk| *sk.sign(b"m").as_point()).sum();
+    assert_eq!(*same.as_point(), sum);
+    assert_eq!(same.fast_aggregate_verify(b"m", &refs), Ok(()));
+    assert_eq!(
+      same.fast_aggregate_verify(b"m", &[refs[0], refs[1], refs[2], &infinity]),
+      Ok(())
+    );
+    assert_eq!(same.fast_aggregate_verify(b"m", &refs[..2]), Err(Error::VerifyFailed));
+    assert_eq!(same.fast_aggregate_verify(b"n", &refs), Err(Error::VerifyFailed));
+    assert_eq!(same.fast_aggregate_verify(b"m", &[]), Err(Error::EmptyInput));
+    assert_eq!(
+      Signature(G1::infinity()).fast_aggregate_verify(b"m", &[refs[0], &negated]),
+      Err(Error::PointAtInfinity)
+    );
+
+    let messages: [&[u8]; 3] = [b"a", b"b", b"c"];
+    let distinct = aggregate(&messages, &sks);
+    assert_eq!(distinct.aggregate_verify(&messages, &refs), Ok(()));
+    assert_eq!(
+      distinct.aggregate_verify(&[b"b", b"a", b"c"], &refs),
+      Err(Error::VerifyFailed)
+    );
+    assert_eq!(
+      distinct.aggregate_verify(&messages[..2], &refs),
+      Err(Error::CountMismatch)
+    );
+    assert_eq!(distinct.aggregate_verify(&[], &[]), Err(Error::EmptyInput));
+    let repeated: [&[u8]; 3] = [b"a", b"a", b"c"];
+    assert_eq!(aggregate(&repeated, &sks).aggregate_verify(&repeated, &refs), Ok(()));
+
+    let one = sks[0].sign(b"a");
+    assert_eq!(
+      one.aggregate_verify(&[b"a", b"a"], &[refs[0], &infinity]),
+      Err(Error::PointAtInfinity)
+    );
+  }
+
+  #[rstest]
+  #[case::p509(assert_aggregates::<Params>)]
+  fn aggregates(#[case] assertion: fn()) {
+    assertion();
+  }
+
+  /// Shares of a secret key polynomial sign, and their signatures recover that
+  /// of the constant coefficient from any `threshold` of them.
+  fn assert_threshold_shares<P: Bls24Params>()
+  where
+    G1<P>: Group<Scalar = P::Fr>,
+    G2<P>: Group<Scalar = P::Fr>,
+  {
+    let master: Vec<SecretKey<P>> = (1..=3).map(key::<P>).collect();
+    let vvec: Vec<PublicKey<P>> = master.iter().map(SecretKey::public_key).collect();
+    let vvec: Vec<&PublicKey<P>> = vvec.iter().collect();
+    let message: &[u8] = b"threshold";
+    let expected = master[0].sign(message);
+    let shares: Vec<(P::Fr, Signature<P>)> = (1..=5u64)
+      .map(|id| {
+        let id = P::Fr::from(id);
+        let share = SecretKey::<P>(master[0].0 + master[1].0 * id + master[2].0 * id.square());
+        assert_eq!(PublicKey::derive_share(&vvec, &id), Ok(share.public_key()));
+        (id, share.sign(message))
+      })
+      .collect();
+    assert_eq!(Signature::recover(&shares[..3]), Ok(expected));
+    assert_eq!(Signature::recover(&[shares[4], shares[0], shares[2]]), Ok(expected));
+    assert_eq!(Signature::recover(&shares), Ok(expected));
+    let short = Signature::recover(&shares[..2]).unwrap();
+    assert_eq!(vvec[0].verify(message, &short), Err(Error::VerifyFailed));
+
+    let (id, sig) = shares[0];
+    let refusals = [
+      (vec![], Error::InsufficientShares),
+      (vec![(id, sig)], Error::InsufficientShares),
+      (vec![(P::Fr::ZERO, sig), shares[1]], Error::ZeroShareId),
+      (vec![(id, sig), (id, shares[1].1)], Error::DuplicateShareId),
+      (vec![(id, Signature(G1::infinity())), shares[1]], Error::PointAtInfinity),
+      (
+        vec![(id, sig), (P::Fr::from(2), Signature(sig.0 + sig.0))],
+        Error::PointAtInfinity,
+      ),
+    ];
+    for (shares, error) in refusals {
+      assert_eq!(Signature::recover(&shares), Err(error), "{shares:?}");
+    }
+    assert_eq!(PublicKey::derive_share(&vvec[..1], &id), Err(Error::InsufficientShares));
+    assert_eq!(Error::from(ThresholdError::CountMismatch), Error::CountMismatch);
+    assert_eq!(PublicKey::derive_share(&vvec, &P::Fr::ZERO), Err(Error::ZeroShareId));
+    let negated = PublicKey(-vvec[0].0);
+    assert_eq!(
+      PublicKey::derive_share(&[vvec[0], &negated], &P::Fr::ONE),
+      Err(Error::PointAtInfinity)
+    );
+  }
+
+  #[rstest]
+  #[case::p509(assert_threshold_shares::<Params>)]
+  fn threshold_shares(#[case] assertion: fn()) {
+    assertion();
+  }
+}

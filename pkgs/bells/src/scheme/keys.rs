@@ -196,3 +196,108 @@ impl<P: Bls24Params> PublicKey<P> {
     core_aggregate_verify(&pop.0, &[(&self.0, pk.as_ref())], P::POP_DST)
   }
 }
+
+#[cfg(test)]
+#[expect(clippy::unwrap_used, reason = "test code")]
+mod tests {
+  use super::*;
+  use crate::group::G1;
+  use crate::p509::Params;
+  use crate::tests::{key, order_be};
+
+  use rstest::rstest;
+
+  /// KeyGen, the encoding of secret keys and SkToPk.
+  fn assert_secret_keys<P: Bls24Params>() {
+    assert_eq!(
+      SecretKey::<P>::key_gen(&[1; 31], b"").err(),
+      Some(Error::KeyMaterialTooShort)
+    );
+    let sk = key::<P>(1);
+    assert_ne!(sk, key::<P>(2));
+    assert_ne!(sk, SecretKey::key_gen(&[1; 32], b"info").unwrap());
+    assert_eq!(alloc::format!("{sk:?}"), "SecretKey(..)");
+
+    let bytes = sk.to_bytes();
+    assert_eq!(bytes.len(), P::Fr::BYTES);
+    assert_eq!(SecretKey::<P>::from_bytes(&bytes).unwrap(), sk);
+    let r = order_be::<P>();
+    let mut below = r.clone();
+    *below.last_mut().unwrap() -= 1;
+    assert_eq!(SecretKey::<P>::from_bytes(&below).unwrap().0, -P::Fr::ONE);
+    for refused in [
+      r.clone(),
+      vec![0; r.len()],
+      below[1..].to_vec(),
+      [&below[..], &[0]].concat(),
+    ] {
+      assert_eq!(
+        SecretKey::<P>::from_bytes(&refused).err(),
+        Some(Error::InvalidSecretKey),
+        "{refused:x?}"
+      );
+    }
+    let mut wiped = sk.clone();
+    wiped.zeroize();
+    assert_eq!(wiped.0, P::Fr::ZERO);
+  }
+
+  #[rstest]
+  #[case::p509(assert_secret_keys::<Params>)]
+  fn secret_keys(#[case] assertion: fn()) {
+    assertion();
+  }
+
+  /// Verify and PopVerify of valid and altered signatures, keys and messages.
+  fn assert_verify<P: Bls24Params>() {
+    let sk = key::<P>(1);
+    let pk = sk.public_key();
+    let message: &[u8] = b"message";
+    let sig = sk.sign(message);
+    let large = vec![0xa5; 4096];
+    let pk_bytes = pk.to_bytes();
+    assert_eq!(pk.verify(message, &sig), Ok(()));
+    assert_eq!(pk.verify(b"", &sk.sign(b"")), Ok(()));
+    assert_eq!(pk.verify(&large, &sk.sign(&large)), Ok(()));
+    assert_eq!(pk.validate(), Ok(()));
+    assert_eq!(Signature::from_bytes(&sig.to_bytes()), Ok(sig));
+    assert_eq!(PublicKey::from_bytes(&pk.to_bytes()), Ok(pk));
+
+    let refused = [
+      (pk, b"messagf".as_slice(), sig),
+      (key::<P>(2).public_key(), message, sig),
+      (pk, message, Signature(-sig.0)),
+      (pk, message, Signature(sig.0 + sig.0)),
+      (pk, message, Signature(G1::infinity())),
+      (pk, pk_bytes.as_ref(), sk.prove_possession()),
+    ];
+    for (pk, message, sig) in refused {
+      assert_eq!(pk.verify(message, &sig), Err(Error::VerifyFailed), "{sig:?}");
+    }
+
+    let pop = sk.prove_possession();
+    assert_eq!(pk.verify_possession(&pop), Ok(()));
+    assert_eq!(
+      key::<P>(2).public_key().verify_possession(&pop),
+      Err(Error::VerifyFailed)
+    );
+    assert_eq!(
+      pk.verify_possession(&sk.sign(pk_bytes.as_ref())),
+      Err(Error::VerifyFailed)
+    );
+
+    let infinity = PublicKey::<P>(G2::infinity());
+    let infinity_sig = Signature::<P>(G1::infinity());
+    assert_eq!(PublicKey::from_bytes(&infinity.to_bytes()), Ok(infinity));
+    assert_eq!(Signature::from_bytes(&infinity_sig.to_bytes()), Ok(infinity_sig));
+    assert_eq!(infinity.validate(), Err(Error::PointAtInfinity));
+    assert_eq!(infinity.verify(message, &infinity_sig), Err(Error::PointAtInfinity));
+    assert_eq!(infinity.verify_possession(&infinity_sig), Err(Error::PointAtInfinity));
+  }
+
+  #[rstest]
+  #[case::p509(assert_verify::<Params>)]
+  fn verify(#[case] assertion: fn()) {
+    assertion();
+  }
+}
