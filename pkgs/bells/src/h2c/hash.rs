@@ -11,8 +11,8 @@ use super::svdw::map_to_curve;
 use crate::group::{G1Curve, G1};
 use crate::params::{BaseField, Bls24Params};
 
-/// Returns the two field elements of `hash_to_field`, each `L` bytes of
-/// `expand_message_xmd` read big-endian modulo `p`.
+/// `hash_to_field` of RFC 9380, section 5.2, for two elements. Each is `L`
+/// bytes of `expand_message_xmd` read big-endian modulo `p`.
 pub(crate) fn hash_to_field<P: Bls24Params>(message: &[u8], dst: &[u8]) -> [P::Fp; 2] {
   let len = (<P::Fp as BaseField>::BITS + P::SECURITY_BITS).div_ceil(8);
   let uniform = expand_message_xmd::<P::ExpandHash>(message, dst, 2 * len);

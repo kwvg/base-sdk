@@ -4,7 +4,7 @@
 // See the accompanying file LICENSE or https://opensource.org/license/MIT
 //
 
-//! RFC 9380 `hash_to_curve` into G1.
+//! Hashing to G1.
 
 mod expand;
 mod hash;

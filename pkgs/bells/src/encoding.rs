@@ -4,8 +4,7 @@
 // See the accompanying file LICENSE or https://opensource.org/license/MIT
 //
 
-//! Compressed points of the pairing-friendly curves draft, sections 5.3 and
-//! 5.4.
+//! Compressed encoding of curve points.
 
 use crate::curve::{CurveSpec, Projective};
 use crate::error::Error;
@@ -16,7 +15,7 @@ const I_BIT: u8 = 0x40;
 const S_BIT: u8 = 0x20;
 const METADATA: u8 = 0xe0;
 
-/// A curve whose points this module encodes.
+/// A curve whose points have a compressed encoding.
 pub trait EncodedCurve: CurveSpec {
   /// Bytes of an encoded abscissa.
   const X_BYTES: usize;
@@ -36,8 +35,8 @@ pub trait EncodedCurve: CurveSpec {
   fn is_torsion_free(point: &Projective<Self>) -> bool;
 }
 
-/// Steps 6 and 7 of section 5.4, the point with abscissa `x` and ordinate of
-/// sign `s_bit`, which need not be in the group.
+/// Returns the point with abscissa `x` and ordinate of sign `s_bit`, steps 6
+/// and 7 of `octets_to_point`. The point may lie outside the group.
 pub(crate) fn lift_x<C: CurveSpec>(x: C::Base, s_bit: bool) -> Result<Projective<C>, Error> {
   let y = Option::<C::Base>::from((x.square() * x + C::b()).sqrt()).ok_or(Error::NotOnCurve)?;
   if bool::from(y.is_larger_than_negative()) == s_bit {
@@ -47,8 +46,8 @@ pub(crate) fn lift_x<C: CurveSpec>(x: C::Base, s_bit: bool) -> Result<Projective
   }
 }
 
-/// `octets_to_point` of section 5.4 for the compressed form, the only one
-/// accepted. `bytes` holds `X_BYTES`.
+/// `octets_to_point` of the pairing-friendly curves draft, section 5.4, for
+/// the compressed form. `bytes` holds `X_BYTES`.
 ///
 /// # Errors
 ///
@@ -84,8 +83,8 @@ pub(crate) fn decode<C: EncodedCurve>(bytes: &[u8]) -> Result<Projective<C>, Err
   }
 }
 
-/// `point_to_octets` of section 5.3 in the compressed form. `out` holds
-/// `X_BYTES`.
+/// `point_to_octets` of the pairing-friendly curves draft, section 5.3, in
+/// the compressed form. `out` holds `X_BYTES`.
 pub(crate) fn encode<C: EncodedCurve>(point: &Projective<C>, out: &mut [u8]) {
   out.fill(0);
   if let Some(affine) = point.affine() {
@@ -126,8 +125,8 @@ mod tests {
     bytes
   }
 
-  /// Each refused case breaks one step of section 5.4. `p` is the modulus,
-  /// big-endian in the bytes of one coefficient.
+  /// Each refused case breaks one step of `octets_to_point`. `p` is the
+  /// modulus, big-endian in the bytes of one coefficient.
   fn check_curve<C: EncodedCurve>(generator: Projective<C>, p: &[u8]) {
     let point = generator.double();
     let bytes = encoded(&point);

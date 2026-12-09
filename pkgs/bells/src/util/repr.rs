@@ -7,11 +7,11 @@
 //! A fixed-size byte encoding of a scalar or a point.
 
 /// `N` bytes holding an encoding, usable as an `ff` or `group` representation.
-///
-/// Arrays above 32 bytes have no `Default`, which both crates require.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct Repr<const N: usize>(pub [u8; N]);
 
+/// `ff` and `group` require `Default`, which core implements for arrays of
+/// at most 32 bytes.
 impl<const N: usize> Default for Repr<N> {
   fn default() -> Self {
     Self([0; N])

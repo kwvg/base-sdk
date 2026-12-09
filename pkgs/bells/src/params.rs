@@ -4,7 +4,7 @@
 // See the accompanying file LICENSE or https://opensource.org/license/MIT
 //
 
-//! What a BLS24 curve fixes, and the family's requirements on it.
+//! Parameters of a BLS24 curve.
 
 use crate::field::SignedField;
 use crate::prelude::*;
@@ -63,7 +63,7 @@ impl<T: Copy + Default + Send + Sync + 'static + AsRef<[u8]> + AsMut<[u8]> + Deb
 ///
 /// The seed `u` is negative, `r = u^8 - u^4 + 1`, `p = 3 mod 4` and G2 lies
 /// on the D-type twist `y^2 = x^3 + b / v`. `contrib/gen_consts.py` checks
-/// these and the tower of [`crate::tower`] before it writes a curve.
+/// these and the tower of extension fields before it writes a curve.
 pub trait Bls24Params:
   'static + Copy + Debug + Default + Eq + core::hash::Hash + Send + Sync + crate::sealed::Sealed
 {

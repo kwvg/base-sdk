@@ -5,8 +5,6 @@
 //
 
 //! Secret and public keys of the BLS signature scheme.
-//!
-//! The scheme is the proof-of-possession scheme of the BLS draft, section 3.3.
 
 use super::core_ops::{core_aggregate_verify, core_sign, key_validate};
 use super::sig::Signature;
@@ -25,7 +23,8 @@ use core::fmt::{Debug, Formatter, Result as FmtResult};
 /// The salt of KeyGen, section 2.3 of the BLS draft.
 const KEYGEN_SALT: &[u8] = b"BLS-SIG-KEYGEN-SALT-";
 
-/// A secret key, a scalar that is not zero.
+/// A secret key of the proof-of-possession scheme of the BLS signature draft,
+/// section 3.3. The scalar is nonzero.
 #[derive(Clone)]
 pub struct SecretKey<P: Bls24Params>(pub(crate) P::Fr);
 

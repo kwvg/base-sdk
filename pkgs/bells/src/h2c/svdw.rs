@@ -4,7 +4,7 @@
 // See the accompanying file LICENSE or https://opensource.org/license/MIT
 //
 
-//! The Shallue-van de Woestijne map of RFC 9380, section 6.6.1, for `A = 0`.
+//! Shallue-van de Woestijne map to a curve.
 
 use crate::curve::Projective;
 use crate::field::{Element, SignedField};
@@ -13,8 +13,8 @@ use crate::params::{BaseField, Bls24Params};
 
 use subtle::{ConditionallySelectable, ConstantTimeEq};
 
-/// Returns the point of the curve that `u` maps to, in constant time. The point
-/// need not be in the group of order `r`.
+/// Returns the point `u` maps to, by RFC 9380, section 6.6.1, for `A = 0`. The
+/// map runs in constant time and its point may lie outside G1.
 pub(crate) fn map_to_curve<P: Bls24Params>(u: P::Fp) -> Projective<G1Curve<P>> {
   let z = P::MAP_Z;
   let g = |x: P::Fp| x.square() * x + P::B;

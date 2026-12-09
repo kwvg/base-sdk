@@ -4,11 +4,7 @@
 // See the accompanying file LICENSE or https://opensource.org/license/MIT
 //
 
-//! The extension fields of a BLS24 curve.
-//!
-//! `Fp2 = Fp[u] / (u^2 + 1)`, `Fp4 = Fp2[v] / (v^2 - (1 + u))`,
-//! `Fp12 = Fp4[s] / (s^3 - v)` and `Fp24 = Fp12[w] / (w^2 - s)`, so `w^6 = v`.
-//! The `Fp4` coefficient of `w^k` sits in `c0` for even `k`, `c1` for odd.
+//! Extension fields of a BLS24 curve.
 
 use crate::field::{Element, Quadratic, QuadraticConfig};
 use crate::params::Bls24Params;
@@ -19,7 +15,7 @@ use core::fmt::Debug;
 use core::marker::PhantomData;
 use core::ops::{Add, Mul, Neg, Sub};
 
-/// `Fp2` over the base field of `P`.
+/// `Fp2 = Fp[u] / (u^2 + 1)` over the base field of `P`.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub struct Fp2Config<P>(PhantomData<P>);
 
@@ -33,7 +29,7 @@ impl<P: Bls24Params> QuadraticConfig for Fp2Config<P> {
 
 pub type Fp2<P> = Quadratic<Fp2Config<P>>;
 
-/// `Fp4` over `Fp2` of `P`.
+/// `Fp4 = Fp2[v] / (v^2 - (1 + u))` over `Fp2` of `P`.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub struct Fp4Config<P>(PhantomData<P>);
 
@@ -84,7 +80,7 @@ pub(crate) fn frobenius_w_powers<P: Bls24Params>() -> [Fp4<P>; 6] {
   powers
 }
 
-/// The element `c0 + c1 * s + c2 * s^2` of `Fp12`.
+/// The element `c0 + c1 * s + c2 * s^2` of `Fp12 = Fp4[s] / (s^3 - v)`.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub struct Fp12<P: Bls24Params> {
   pub(crate) c0: Fp4<P>,
@@ -183,7 +179,8 @@ impl<P: Bls24Params> Element for Fp12<P> {
   }
 }
 
-/// `Fp24` over `Fp12` of `P`.
+/// `Fp24 = Fp12[w] / (w^2 - s)` over `Fp12` of `P`, so `w^6 = v`. `c0` holds
+/// the `Fp4` coefficients of even powers of `w`, `c1` those of odd powers.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub struct Fp24Config<P>(PhantomData<P>);
 

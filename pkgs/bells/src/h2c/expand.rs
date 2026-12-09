@@ -4,14 +4,14 @@
 // See the accompanying file LICENSE or https://opensource.org/license/MIT
 //
 
-//! `expand_message_xmd` of RFC 9380, section 5.3.1.
+//! Message expansion for hashing to a field.
 
 use crate::prelude::*;
 
 use digest::{block_api::BlockSizeUser, Digest};
 
-/// Returns `len` bytes expanded from `message` under `dst`, which holds at
-/// most 255 bytes. `len` is at most 255 digests.
+/// `expand_message_xmd` of RFC 9380, section 5.3.1, of `message` under `dst`.
+/// `dst` holds at most 255 bytes and `len` is at most 255 digests.
 pub(crate) fn expand_message_xmd<D: Digest + BlockSizeUser>(message: &[u8], dst: &[u8], len: usize) -> Vec<u8> {
   let digest_len = <D as Digest>::output_size();
   let block_len = <D as BlockSizeUser>::block_size();

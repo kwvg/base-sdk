@@ -4,7 +4,7 @@
 // See the accompanying file LICENSE or https://opensource.org/license/MIT
 //
 
-//! The groups G1 and G2, their curves and their `group` traits.
+//! Groups G1 and G2 of a BLS24 curve.
 
 use crate::curve::{CurveSpec, Projective};
 use crate::encoding::{self, EncodedCurve};

@@ -4,7 +4,7 @@
 // See the accompanying file LICENSE or https://opensource.org/license/MIT
 //
 
-//! The BLS signature scheme of the CFRG draft, over the curves of this crate.
+//! BLS signature scheme over the curves of this crate.
 
 mod core_ops;
 mod keys;

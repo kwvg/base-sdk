@@ -4,7 +4,7 @@
 // See the accompanying file LICENSE or https://opensource.org/license/MIT
 //
 
-//! CoreSign and CoreAggregateVerify of the BLS draft, section 2.
+//! Core operations of the BLS signature scheme.
 
 use crate::error::Error;
 use crate::group::{G1, G2};
@@ -13,7 +13,7 @@ use crate::pairing::pairing_product_is_one;
 use crate::params::Bls24Params;
 use crate::prelude::*;
 
-/// CoreSign under `dst`.
+/// CoreSign of the BLS signature draft, section 2, under `dst`.
 pub(crate) fn core_sign<P: Bls24Params>(sk: &P::Fr, message: &[u8], dst: &[u8]) -> G1<P> {
   hash_to_g1::<P>(message, dst).times(sk)
 }

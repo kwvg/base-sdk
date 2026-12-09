@@ -4,7 +4,7 @@
 // See the accompanying file LICENSE or https://opensource.org/license/MIT
 //
 
-//! The base and scalar fields over crypto-bigint, and the quadratic extension.
+//! Prime fields and quadratic extensions of a BLS24 curve.
 
 use crate::params::{BaseField, ScalarField};
 use crate::util::Repr;
@@ -764,8 +764,8 @@ mod tests {
     assertion();
   }
 
-  /// The scalar field: its encoding of section 5.2 of the pairing-friendly
-  /// curves draft, its arithmetic and `ff`'s constants.
+  /// The scalar field has the encoding of section 5.2 of the pairing-friendly
+  /// curves draft, the arithmetic of a field and the constants of `ff`.
   fn assert_scalar_field<P: Bls24Params>() {
     let r = order_be::<P>();
     let mut below = r.clone();

@@ -4,7 +4,7 @@
 // See the accompanying file LICENSE or https://opensource.org/license/MIT
 //
 
-//! The optimal ate pairing of a BLS24 curve. Its inputs are public.
+//! Pairing of a BLS24 curve.
 
 use crate::curve::{Affine, CurveSpec};
 use crate::field::{Element, SignedField};
@@ -91,8 +91,9 @@ struct Pair<P: Bls24Params> {
   running: Running<P>,
 }
 
-/// Returns the product of the Miller functions of length `u` of the pairs. A
-/// pair with a point at infinity counts as one.
+/// Returns the product of the Miller functions of length `u` of the pairs, in
+/// time that varies with the public pairs. A pair with a point at infinity
+/// counts as one.
 pub(crate) fn miller_loop<P: Bls24Params>(pairs: &[(G1<P>, G2<P>)]) -> Fp24<P> {
   let mut pairs: Vec<Pair<P>> = pairs
     .iter()

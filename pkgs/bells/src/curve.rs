@@ -4,10 +4,7 @@
 // See the accompanying file LICENSE or https://opensource.org/license/MIT
 //
 
-//! Points of `y^2 = x^3 + b` in projective coordinates and their group law.
-//!
-//! The complete formulas of Renes, Costello and Batina for `a = 0` hold for
-//! every pair of points whose difference is not of order 2.
+//! Projective points of `y^2 = x^3 + b` and their group law.
 
 use crate::field::{Element, SignedField};
 use crate::params::{naf, ScalarField};
@@ -84,7 +81,9 @@ impl<C: CurveSpec> Projective<C> {
     a * b3
   }
 
-  /// Returns the sum, algorithm 7 of Renes, Costello and Batina.
+  /// Returns the sum, by algorithm 7 of Renes, Costello and Batina. The
+  /// formulas are complete for pairs whose difference has an order other than
+  /// 2.
   pub(crate) fn add(&self, rhs: &Self) -> Self {
     let t0 = self.x * rhs.x;
     let t1 = self.y * rhs.y;
@@ -104,7 +103,7 @@ impl<C: CurveSpec> Projective<C> {
     Self { x: x3, y: y3, z: z3 }
   }
 
-  /// Returns twice the point, algorithm 9 of Renes, Costello and Batina.
+  /// Returns twice the point, by algorithm 9 of Renes, Costello and Batina.
   pub(crate) fn double(&self) -> Self {
     let t0 = self.y.square();
     let z3 = t0.double().double().double();
