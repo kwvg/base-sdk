@@ -207,3 +207,50 @@ impl<C: CurveSpec> core::hash::Hash for Projective<C> {
     self.affine().hash(state);
   }
 }
+
+#[cfg(test)]
+#[expect(clippy::unwrap_used, reason = "test code")]
+mod tests {
+  use super::*;
+  use crate::group::G1Curve;
+  use crate::h2c::map_to_curve;
+  use crate::p509::Params;
+  use crate::params::Bls24Params;
+  use crate::prelude::*;
+  use crate::tests::sample_fp;
+
+  use ff::Field;
+  use rstest::rstest;
+
+  /// The complete formulas give a group law on points in and out of G1.
+  fn assert_group_law<P: Bls24Params>() {
+    let points: Vec<_> = sample_fp::<P>(3).into_iter().map(map_to_curve::<P>).collect();
+    let [p, q, r] = [points[0], points[1], points[2]];
+    assert_eq!(p.add(&q).add(&r), p.add(&q.add(&r)));
+    assert_eq!(p.add(&q), q.add(&p));
+    assert_eq!(p.add(&p), p.double());
+    assert!(bool::from(p.add(&p.neg()).is_identity()));
+    assert_eq!(p.add(&Projective::IDENTITY), p);
+    assert!(bool::from(Projective::<G1Curve<P>>::IDENTITY.double().is_identity()));
+    assert_eq!(p.mul_vartime_u64(5), p.double().double().add(&p));
+    assert_eq!(p.mul_vartime_u64(3), p.add(&p).add(&p));
+    assert_eq!(
+      p.mul_vartime_u64(P::SEED_ABS),
+      p.mul_vartime_be(&P::SEED_ABS.to_be_bytes())
+    );
+    for k in [0u64, 1, 2, 15, 16, 17, 0x1234_5678_9abc_def1] {
+      assert_eq!(p.mul_ct(&P::Fr::from(k)), p.mul_vartime_u64(k), "{k}");
+    }
+    let minus_one = -P::Fr::ONE;
+    assert_eq!(p.mul_ct(&minus_one), p.mul_vartime_be(minus_one.to_repr().as_ref()));
+    let affine = p.affine().unwrap();
+    assert_eq!(Projective::<G1Curve<P>>::from_affine(affine.x, affine.y), p);
+    assert!(Projective::<G1Curve<P>>::IDENTITY.affine().is_none());
+  }
+
+  #[rstest]
+  #[case::p509(assert_group_law::<Params>)]
+  fn group_law(#[case] assertion: fn()) {
+    assertion();
+  }
+}
