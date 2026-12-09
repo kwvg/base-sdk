@@ -4,7 +4,7 @@
 // See the accompanying file LICENSE or https://opensource.org/license/MIT
 //
 
-//! Laws every curve of the family is held to, and what the tests share.
+//! Common test definitions.
 
 pub(crate) mod encoding;
 pub(crate) mod fields;
