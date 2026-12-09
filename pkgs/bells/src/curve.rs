@@ -82,9 +82,8 @@ impl<C: CurveSpec> Projective<C> {
     a * b3
   }
 
-  /// Returns the sum, by algorithm 7 of Renes, Costello and Batina. The
-  /// formulas are complete for pairs whose difference has an order other than
-  /// 2.
+  /// Returns the sum, by algorithm 7 of Renes, Costello and Batina, complete
+  /// for pairs whose difference has an order other than 2.
   pub(crate) fn add(&self, rhs: &Self) -> Self {
     let t0 = self.x * rhs.x;
     let t1 = self.y * rhs.y;

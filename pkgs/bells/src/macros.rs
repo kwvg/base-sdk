@@ -106,9 +106,11 @@ macro_rules! impl_group {
       /// # Errors
       ///
       /// Returns `InvalidMetadata`, `NotCompressed` or `InfinityNotZero` for
-      /// bad metadata bits, `CoordinateNotBelowModulus` for a coefficient not
-      /// below `p`, `NotOnCurve` when no point has the abscissa and
-      /// `NotInSubgroup` for a point outside the group.
+      /// bad metadata bits and `CoordinateNotBelowModulus` for a coefficient
+      /// that reaches `p`.
+      ///
+      /// Returns `NotOnCurve` for the abscissa of no point and `NotInSubgroup`
+      /// for a point outside the group.
       pub fn decode(bytes: &P::$repr) -> Result<Self, crate::error::Error> {
         encoding::decode::<$curve<P>>(bytes.as_ref()).map(Self)
       }

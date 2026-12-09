@@ -739,7 +739,8 @@ mod tests {
         3 => a.c1.c1 = P::Fp::ZERO,
         _ => {}
       }
-      // The power to `(p^4 - 1) / 2`, as `(p - 1) / 2` times `(p + 1) (p^2 + 1)`.
+      // The power to `(p^4 - 1) / 2`, whose factor `(p + 1) (p^2 + 1)` is a
+      // pair of Frobenius maps.
       let power = a.pow_vartime(&half);
       let power = power.frobenius() * power;
       let power = power.frobenius().frobenius() * power;

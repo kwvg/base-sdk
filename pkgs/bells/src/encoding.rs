@@ -52,10 +52,12 @@ pub(crate) fn lift_x<C: CurveSpec>(x: C::Base, s_bit: bool) -> Result<Projective
 /// # Errors
 ///
 /// Returns `InvalidMetadata` for a forbidden combination of the metadata
-/// bits, `NotCompressed` for the uncompressed form, `InfinityNotZero` for the
-/// point at infinity with another bit set, `CoordinateNotBelowModulus` for a
-/// coefficient not below `p`, `NotOnCurve` when no point has the abscissa and
-/// `NotInSubgroup` for a point outside the group.
+/// bits, `NotCompressed` for the uncompressed form and `InfinityNotZero` for
+/// the point at infinity with another bit set.
+///
+/// Returns `CoordinateNotBelowModulus` for a coefficient that reaches `p`,
+/// `NotOnCurve` for the abscissa of no point and `NotInSubgroup` for a point
+/// outside the group.
 pub(crate) fn decode<C: EncodedCurve>(bytes: &[u8]) -> Result<Projective<C>, Error> {
   let mut body = [0u8; 512];
   let body = &mut body[..C::X_BYTES];
