@@ -12,4 +12,4 @@ mod svdw;
 
 pub(crate) use hash::hash_to_g1;
 #[cfg(test)]
-pub(crate) use {expand::expand_message_xmd, hash::hash_to_field, svdw::map_to_curve};
+pub(crate) use {hash::hash_to_field, svdw::map_to_curve};

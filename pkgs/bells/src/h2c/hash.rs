@@ -26,3 +26,28 @@ pub(crate) fn hash_to_g1<P: Bls24Params>(message: &[u8], dst: &[u8]) -> G1<P> {
   let sum = map_to_curve::<P>(u0).add(&map_to_curve::<P>(u1));
   G1(G1Curve::<P>::clear_cofactor(&sum))
 }
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  use crate::encoding::EncodedCurve;
+  use crate::p509::Params;
+
+  use rstest::rstest;
+
+  /// `hash_to_curve` gives points of G1 that depend on the message and the
+  /// domain separation tag.
+  fn assert_hash_to_curve<P: Bls24Params>() {
+    let point = hash_to_g1::<P>(b"abc", P::SIG_DST).0;
+    assert!(!bool::from(point.is_identity()));
+    assert!(G1Curve::<P>::is_torsion_free(&point));
+    assert_ne!(hash_to_g1::<P>(b"abd", P::SIG_DST).0, point);
+    assert_ne!(hash_to_g1::<P>(b"abc", P::POP_DST).0, point);
+  }
+
+  #[rstest]
+  #[case::p509(assert_hash_to_curve::<Params>)]
+  fn hash_to_curve(#[case] assertion: fn()) {
+    assertion();
+  }
+}

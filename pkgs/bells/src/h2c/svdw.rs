@@ -40,3 +40,50 @@ pub(crate) fn map_to_curve<P: Bls24Params>(u: P::Fp) -> Projective<G1Curve<P>> {
   let y = P::Fp::conditional_select(&-y, &y, u.is_odd().ct_eq(&y.is_odd()));
   Projective::from_affine(x, y)
 }
+
+#[cfg(test)]
+#[expect(clippy::unwrap_used, reason = "test code")]
+mod tests {
+  use super::*;
+  use crate::p509::Params;
+  use crate::tests::sample_fp;
+
+  use rstest::rstest;
+
+  /// `Z` and `c3` meet appendix H.1 and section 6.6.1. The map lands on the
+  /// curve with the parity of `u`, the inputs where `inv0` sees zero included.
+  fn assert_svdw<P: Bls24Params>() {
+    let g = |x: P::Fp| x.square() * x + P::B;
+    let z = P::MAP_Z;
+    let three_z2 = P::Fp::small(3) * z.square();
+    assert!(!bool::from(g(z).is_zero()));
+    assert!(bool::from(
+      (-three_z2 * (P::Fp::small(4) * g(z)).invert().unwrap())
+        .sqrt()
+        .is_some()
+    ));
+    assert!(bool::from(
+      g(z).sqrt().is_some() | g(-(z * P::Fp::ONE_HALF)).sqrt().is_some()
+    ));
+    assert_eq!(P::MAP_C3.square(), -(g(z) * three_z2));
+    assert!(!bool::from(P::MAP_C3.is_odd()));
+
+    let c1 = g(z);
+    let exceptional = [c1, -c1]
+      .into_iter()
+      .filter_map(|c| Option::from(c.invert().and_then(|inverse| inverse.sqrt())));
+    let edges = [P::Fp::ZERO, P::Fp::ONE, -P::Fp::ONE].into_iter().chain(exceptional);
+    for u in sample_fp::<P>(16).into_iter().chain(edges) {
+      let point = map_to_curve::<P>(u);
+      assert!(bool::from(point.is_on_curve()), "{u:?}");
+      let y = point.affine().unwrap().y;
+      assert_eq!(bool::from(y.is_odd()), bool::from(u.is_odd()), "{u:?}");
+    }
+  }
+
+  #[rstest]
+  #[case::p509(assert_svdw::<Params>)]
+  fn svdw(#[case] assertion: fn()) {
+    assertion();
+  }
+}

@@ -6,7 +6,6 @@
 
 //! Common test definitions.
 
-pub(crate) mod hash;
 pub(crate) mod pairing;
 pub(crate) mod scheme;
 

@@ -42,3 +42,41 @@ pub(crate) fn expand_message_xmd<D: Digest + BlockSizeUser>(message: &[u8], dst:
   uniform.truncate(len);
   uniform
 }
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  use crate::tests::corpus;
+
+  use dash_dev::vec_from_hex;
+  use rstest::rstest;
+  use serde::Deserialize;
+
+  #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
+  struct XmdVector {
+    msg: String,
+    len: usize,
+    out: String,
+  }
+
+  #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
+  struct XmdSuite {
+    dst: String,
+    vectors: Vec<XmdVector>,
+  }
+
+  fn check_xmd<D: Digest + BlockSizeUser>(section: &str) {
+    let suite: XmdSuite = corpus("rfc9380_xmd").value(section);
+    for v in &suite.vectors {
+      let out = expand_message_xmd::<D>(v.msg.as_bytes(), suite.dst.as_bytes(), v.len);
+      assert_eq!(out, vec_from_hex(&v.out), "{v:?}");
+    }
+  }
+
+  /// `expand_message_xmd` against appendices K.1 and K.3.
+  #[rstest]
+  fn rfc9380_xmd() {
+    check_xmd::<sha2::Sha256>("sha256");
+    check_xmd::<sha2::Sha512>("sha512");
+  }
+}
