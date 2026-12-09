@@ -161,11 +161,12 @@ pub(crate) fn pairing_product_is_one<P: Bls24Params>(pairs: &[(G1<P>, G2<P>)]) -
 mod tests {
   use super::*;
   use crate::p509::{Fp, Params};
-  use crate::params::BaseField;
-  use crate::tests::{be_words, fp, kamel, kamel_g2, modulus_be, order_be, relic, sample_fp24, scalar, KamelMultiple};
+  use crate::tests::{
+    be_words, fp, kamel, kamel_g2, modulus_be, order_be, relic, sample_fp24, scalar, KamelMultiple, TestRng,
+  };
 
   use crypto_bigint::U4096;
-  use dash_dev::vec_from_hex;
+  use ff::Field;
   use group::Group;
   use rstest::rstest;
   use serde::Deserialize;
@@ -224,6 +225,20 @@ mod tests {
     assert_eq!(pairing(&(g1 * fa), &(g2 * fb)), e.pow_vartime(&[a]).pow_vartime(&[b]));
     assert_eq!(pairing(&-g1, &g2), e.conjugate());
 
+    let mut rng = TestRng(7);
+    let (c, d) = (P::Fr::random(&mut rng), P::Fr::random(&mut rng));
+    let wide = pairing(&(g1 * c), &(g2 * d));
+    assert_eq!(wide, pairing(&(g1 * (c * d)), &g2));
+    assert_eq!(wide, pairing(&g1, &(g2 * (c * d))));
+    assert_eq!(
+      pairing(&(g1 * (c + fa)), &(g2 * d)),
+      wide * pairing(&(g1 * fa), &(g2 * d))
+    );
+    assert_eq!(
+      pairing(&(g1 * c), &(g2 * (d + fb))),
+      wide * pairing(&(g1 * c), &(g2 * fb))
+    );
+
     let pairs = [(g1 * fa, g2), (g1, g2 * fb)];
     assert_eq!(miller_loop(&pairs), miller_loop(&pairs[..1]) * miller_loop(&pairs[1..]));
     assert!(pairing_product_is_one(&[(g1 * fa, g2 * fb), (-(g1 * fb), g2 * fa)]));
@@ -245,24 +260,21 @@ mod tests {
     out: Vec<String>,
   }
 
-  /// The pairing against RELIC's, coefficient by coefficient over the tower.
+  /// The pairing against RELIC's, with the scalars on either point or on both.
   #[rstest]
   fn relic_pairing() {
+    let (g1, g2) = (G1::<Params>::generator(), G2::<Params>::generator());
     for v in relic().vectors::<PairingVector>("pairing") {
-      let a = G1::<Params>::generator() * scalar(&v.a);
-      let b = G2::<Params>::generator() * scalar(&v.b);
-      let coefficients: Vec<Vec<u8>> = pairing(&a, &b)
-        .coefficients()
-        .iter()
-        .flat_map(|c| c.coefficients())
-        .map(|c| {
-          let mut bytes = vec![0; Fp::BYTES];
-          c.write_be_bytes(&mut bytes);
-          bytes
-        })
+      let (a, b) = (scalar(&v.a), scalar(&v.b));
+      let coefficients: Vec<Fp4<Params>> = v
+        .out
+        .chunks(4)
+        .map(|c| Fp4::from_coefficients([0, 1, 2, 3].map(|k| fp(&c[k]))))
         .collect();
-      let expected: Vec<Vec<u8>> = v.out.iter().map(|c| vec_from_hex(c)).collect();
-      assert_eq!(coefficients, expected, "{v:?}");
+      let expected = Fp24::from_coefficients([0, 1, 2, 3, 4, 5].map(|k| coefficients[k]));
+      assert_eq!(pairing(&(g1 * a), &(g2 * b)), expected, "{v:?}");
+      assert_eq!(pairing(&(g1 * (a * b)), &g2), expected, "{v:?}");
+      assert_eq!(pairing(&g1, &(g2 * (a * b))), expected, "{v:?}");
     }
   }
 
