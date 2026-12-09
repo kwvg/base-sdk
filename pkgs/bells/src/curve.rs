@@ -204,12 +204,12 @@ impl<C: CurveSpec> core::hash::Hash for Projective<C> {
 #[expect(clippy::unwrap_used, reason = "test code")]
 mod tests {
   use super::*;
-  use crate::group::G1Curve;
+  use crate::group::{G1Curve, G2Curve};
   use crate::h2c::map_to_curve;
   use crate::p509::Params;
   use crate::params::Bls24Params;
   use crate::prelude::*;
-  use crate::tests::sample_fp;
+  use crate::tests::{increment, order_be, sample_fp, TestRng};
 
   use ff::Field;
   use rstest::rstest;
@@ -243,6 +243,38 @@ mod tests {
   #[rstest]
   #[case::p509(assert_group_law::<Params>)]
   fn group_law(#[case] assertion: fn()) {
+    assertion();
+  }
+
+  /// Constant-time multiples agree with double-and-add at the ends of the
+  /// scalar field and at random scalars, and the group order annihilates.
+  fn assert_scalar_multiples<P: Bls24Params>() {
+    fn check<C: CurveSpec>(generator: Projective<C>, order: &[u8]) {
+      let mut rng = TestRng(5);
+      let mut above = order.to_vec();
+      increment(&mut above);
+      let (a, b) = (C::Scalar::random(&mut rng), C::Scalar::random(&mut rng));
+      for k in [C::Scalar::ZERO, C::Scalar::ONE, -C::Scalar::ONE, a] {
+        assert_eq!(generator.mul_ct(&k), generator.mul_vartime_be(k.to_repr().as_ref()));
+      }
+      let point = generator.mul_ct(&a);
+      assert_eq!(point.add(&generator.mul_ct(&b)), generator.mul_ct(&(a + b)));
+      assert_eq!(point.mul_ct(&b), generator.mul_ct(&(a * b)));
+      assert!(bool::from(point.mul_vartime_be(order).is_identity()));
+      assert_eq!(point.mul_vartime_be(&above), point);
+      assert!(bool::from(
+        point.mul_ct(&C::Scalar::from_be_bytes_reduced(order)).is_identity()
+      ));
+      assert_eq!(point.mul_ct(&C::Scalar::from_be_bytes_reduced(&above)), point);
+    }
+    let order = order_be::<P>();
+    check(G1Curve::<P>::generator(), &order);
+    check(G2Curve::<P>::generator(), &order);
+  }
+
+  #[rstest]
+  #[case::p509(assert_scalar_multiples::<Params>)]
+  fn scalar_multiples(#[case] assertion: fn()) {
     assertion();
   }
 }

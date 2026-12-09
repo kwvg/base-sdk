@@ -71,7 +71,7 @@ pub(crate) fn sample_twist_points<P: Bls24Params>(count: usize) -> Vec<Projectiv
 }
 
 /// Adds one to a big-endian number.
-fn increment(bytes: &mut [u8]) {
+pub(crate) fn increment(bytes: &mut [u8]) {
   for byte in bytes.iter_mut().rev() {
     let (sum, carry) = byte.overflowing_add(1);
     *byte = sum;

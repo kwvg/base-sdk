@@ -107,8 +107,10 @@ mod tests {
   use crate::params::Bls24Params;
   use crate::prelude::*;
   use crate::scheme::{PublicKey, Signature};
-  use crate::tests::{modulus_be, relic, repr_from_hex, sample_twist_points};
+  use crate::tests::{modulus_be, relic, repr_from_hex, sample_twist_points, TestRng};
 
+  use ff::Field;
+  use rand_core::Rng;
   use rstest::rstest;
   use serde::Deserialize;
 
@@ -245,5 +247,34 @@ mod tests {
       let decoded = PublicKey::<Params>::from_bytes(&repr_from_hex(&v.input));
       assert_eq!(decoded.map(|pk| pk.to_bytes()), v.expected(), "{v:?}");
     }
+  }
+
+  /// Encodings of random group points decode to the points. An encoding with a
+  /// metadata bit or a random bit altered fails or encodes what it decodes to.
+  fn assert_decoding_is_canonical<P: Bls24Params>() {
+    fn check<C: EncodedCurve>(generator: Projective<C>) {
+      let mut rng = TestRng(6);
+      for _ in 0..2 {
+        let point = generator.mul_ct(&C::Scalar::random(&mut rng));
+        let bytes = encoded(&point);
+        assert_eq!(decode::<C>(&bytes), Ok(point));
+        let random_bits = [(); 8].map(|()| rng.next_u64() as usize % (8 * bytes.len()));
+        for bit in (0..8).chain(random_bits) {
+          let mut altered = bytes.clone();
+          altered[bit / 8] ^= 1 << (bit % 8);
+          if let Ok(other) = decode::<C>(&altered) {
+            assert_eq!(encoded(&other), altered, "{bit}");
+          }
+        }
+      }
+    }
+    check(G1Curve::<P>::generator());
+    check(G2Curve::<P>::generator());
+  }
+
+  #[rstest]
+  #[case::p509(assert_decoding_is_canonical::<Params>)]
+  fn decoding_is_canonical(#[case] assertion: fn()) {
+    assertion();
   }
 }
