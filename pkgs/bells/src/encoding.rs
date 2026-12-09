@@ -107,9 +107,11 @@ mod tests {
   use crate::p509::Params;
   use crate::params::Bls24Params;
   use crate::prelude::*;
-  use crate::tests::{modulus_be, sample_twist_points};
+  use crate::scheme::{PublicKey, Signature};
+  use crate::tests::{modulus_be, relic, repr_from_hex, sample_twist_points};
 
   use rstest::rstest;
+  use serde::Deserialize;
 
   /// Decodes `bytes` with the metadata bits of the first byte replaced.
   fn with_metadata<C: EncodedCurve>(bytes: &[u8], m_byte: u8) -> Result<Projective<C>, Error> {
@@ -202,5 +204,47 @@ mod tests {
   #[case::p509(assert_encodings::<Params>)]
   fn encodings(#[case] assertion: fn()) {
     assertion();
+  }
+
+  #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
+  struct DecodeVector {
+    #[serde(rename = "in")]
+    input: String,
+    out: Decoded,
+  }
+
+  /// RELIC's verdict on a compressed point.
+  #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq)]
+  #[serde(rename_all = "snake_case")]
+  enum Decoded {
+    Valid,
+    NotOnCurve,
+    NotInSubgroup,
+  }
+
+  impl DecodeVector {
+    /// What decoding gives, the input itself when it is a point of the group.
+    fn expected<R: AsMut<[u8]> + Default>(&self) -> Result<R, Error> {
+      match self.out {
+        Decoded::Valid => Ok(repr_from_hex(&self.input)),
+        Decoded::NotOnCurve => Err(Error::NotOnCurve),
+        Decoded::NotInSubgroup => Err(Error::NotInSubgroup),
+      }
+    }
+  }
+
+  /// Decoding of compressed points, near the curve's points of small order, and
+  /// off the curve.
+  #[rstest]
+  fn relic_decode() {
+    let corpus = relic();
+    for v in corpus.vectors::<DecodeVector>("decode_g1") {
+      let decoded = Signature::<Params>::from_bytes(&repr_from_hex(&v.input));
+      assert_eq!(decoded.map(|sig| sig.to_bytes()), v.expected(), "{v:?}");
+    }
+    for v in corpus.vectors::<DecodeVector>("decode_g2") {
+      let decoded = PublicKey::<Params>::from_bytes(&repr_from_hex(&v.input));
+      assert_eq!(decoded.map(|pk| pk.to_bytes()), v.expected(), "{v:?}");
+    }
   }
 }

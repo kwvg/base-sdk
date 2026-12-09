@@ -168,10 +168,15 @@ mod tests {
   use crate::h2c::map_to_curve;
   use crate::p509::Params;
   use crate::prelude::*;
-  use crate::tests::{modulus_be, order_be, sample_fp, sample_twist_points, TestRng};
+  use crate::scheme::{PublicKey, Signature};
+  use crate::tests::{
+    fp, kamel, kamel_fp4, kamel_g2, modulus_be, order_be, relic, repr_from_hex, sample_fp, sample_twist_points, scalar,
+    KamelMultiple, TestRng,
+  };
 
   use group::{Group, GroupEncoding};
   use rstest::rstest;
+  use serde::Deserialize;
 
   /// The generators have order `r`, and the subgroup checks decide `[r]P = O`
   /// as section 5.4.1 of the pairing-friendly curves draft defines them.
@@ -329,5 +334,39 @@ mod tests {
   #[case::p509(assert_vsss_feldman::<Params>)]
   fn vsss_feldman(#[case] assertion: fn()) {
     assertion();
+  }
+
+  #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
+  struct MultipleVector {
+    k: String,
+    out: String,
+  }
+
+  /// Multiples of the generators against RELIC.
+  #[rstest]
+  fn relic_multiples() {
+    let corpus = relic();
+    for v in corpus.vectors::<MultipleVector>("mul_g1") {
+      let point = G1::<Params>::generator() * scalar(&v.k);
+      assert_eq!(Signature(point).to_bytes(), repr_from_hex(&v.out), "{v:?}");
+    }
+    for v in corpus.vectors::<MultipleVector>("mul_g2") {
+      let point = G2::<Params>::generator() * scalar(&v.k);
+      assert_eq!(PublicKey(point).to_bytes(), repr_from_hex(&v.out), "{v:?}");
+    }
+  }
+
+  /// Multiples of the generators against kamel78's, as affine coordinates.
+  #[rstest]
+  fn kamel_multiples() {
+    let vectors = kamel().vectors::<KamelMultiple>("mul");
+    let g2 = kamel_g2(&vectors);
+    for v in vectors {
+      let k = scalar(&v.k);
+      let p1 = (G1::<Params>::generator() * k).0.affine().unwrap();
+      assert_eq!([p1.x, p1.y], v.g1.each_ref().map(|c| fp(c)), "{v:?}");
+      let p2 = (g2 * k).0.affine().unwrap();
+      assert_eq!([p2.x, p2.y], v.g2.each_ref().map(kamel_fp4), "{v:?}");
+    }
   }
 }

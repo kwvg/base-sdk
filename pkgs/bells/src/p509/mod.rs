@@ -8,9 +8,6 @@
 
 mod consts;
 mod params;
-#[cfg(test)]
-#[expect(clippy::unwrap_used, reason = "test code")]
-mod tests;
 
 pub use consts::{Fp, Fr};
 pub use params::{

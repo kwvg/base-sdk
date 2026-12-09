@@ -145,11 +145,13 @@ mod tests {
   use super::*;
   use crate::p509::Params;
   use crate::scheme::SecretKey;
-  use crate::tests::key;
+  use crate::tests::{key, public_key, relic, scalar, signature};
   use crate::util::threshold::ThresholdError;
 
+  use dash_dev::vec_from_hex;
   use ff::Field;
   use rstest::rstest;
+  use serde::Deserialize;
 
   /// Aggregate, FastAggregateVerify and AggregateVerify.
   fn assert_aggregates<P: Bls24Params>() {
@@ -263,5 +265,70 @@ mod tests {
   #[case::p509(assert_threshold_shares::<Params>)]
   fn threshold_shares(#[case] assertion: fn()) {
     assertion();
+  }
+
+  #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
+  struct AggregateVector {
+    pks: Vec<String>,
+    msgs: Vec<String>,
+    sig: String,
+    out: Verified,
+  }
+
+  /// RELIC's verdict on an aggregate signature.
+  #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq)]
+  #[serde(rename_all = "snake_case")]
+  enum Verified {
+    Valid,
+    Invalid,
+  }
+
+  /// AggregateVerify, and FastAggregateVerify where one message is signed,
+  /// against RELIC's pairing products.
+  #[rstest]
+  fn relic_aggregates() {
+    for v in relic().vectors::<AggregateVector>("aggregate") {
+      let pks: Vec<PublicKey<Params>> = v.pks.iter().map(|pk| public_key(pk)).collect();
+      let pks: Vec<&PublicKey<Params>> = pks.iter().collect();
+      let msgs: Vec<Vec<u8>> = v.msgs.iter().map(|msg| vec_from_hex(msg)).collect();
+      let msgs: Vec<&[u8]> = msgs.iter().map(Vec::as_slice).collect();
+      let sig = signature(&v.sig);
+      let expected = match v.out {
+        Verified::Valid => Ok(()),
+        Verified::Invalid => Err(Error::VerifyFailed),
+      };
+      assert_eq!(sig.aggregate_verify(&msgs, &pks), expected, "{v:?}");
+      if msgs.iter().all(|msg| *msg == msgs[0]) {
+        assert_eq!(sig.fast_aggregate_verify(msgs[0], &pks), expected, "{v:?}");
+      }
+    }
+  }
+
+  #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
+  struct ThresholdVector {
+    msg: String,
+    ids: Vec<String>,
+    master_pks: Vec<String>,
+    pk_shares: Vec<String>,
+    sig_shares: Vec<String>,
+    sig: String,
+  }
+
+  /// Shares of public keys and recovery of signatures against RELIC.
+  #[rstest]
+  fn relic_threshold() {
+    for v in relic().vectors::<ThresholdVector>("threshold") {
+      let master: Vec<PublicKey<Params>> = v.master_pks.iter().map(|pk| public_key(pk)).collect();
+      let master: Vec<&PublicKey<Params>> = master.iter().collect();
+      let msg = vec_from_hex(&v.msg);
+      let mut shares = Vec::new();
+      for ((id, pk), sig) in v.ids.iter().zip(&v.pk_shares).zip(&v.sig_shares) {
+        let (id, pk, sig) = (scalar(id), public_key(pk), signature(sig));
+        assert_eq!(PublicKey::derive_share(&master, &id), Ok(pk), "{v:?}");
+        assert_eq!(pk.verify(&msg, &sig), Ok(()));
+        shares.push((id, sig));
+      }
+      assert_eq!(Signature::recover(&shares), Ok(signature(&v.sig)), "{v:?}");
+    }
   }
 }

@@ -171,11 +171,20 @@ pub(crate) fn pairing_product_is_one<P: Bls24Params>(pairs: &[(G1<P>, G2<P>)]) -
 #[cfg(test)]
 mod tests {
   use super::*;
+  use crate::p509::Fp;
   use crate::p509::Params;
-  use crate::tests::{be_words, modulus_be, order_be, pairing, sample_fp24};
+  use crate::params::BaseField;
+  use crate::tests::{be_words, fp, kamel, kamel_g2, modulus_be, order_be, relic, sample_fp24, scalar, KamelMultiple};
 
+  use dash_dev::vec_from_hex;
   use group::Group;
   use rstest::rstest;
+  use serde::Deserialize;
+
+  /// The pairing of one pair.
+  fn pairing<P: Bls24Params>(a: &G1<P>, b: &G2<P>) -> Fp24<P> {
+    final_exponentiation(miller_loop(&[(*a, *b)]))
+  }
 
   fn trim(mut words: Vec<u64>) -> Vec<u64> {
     while words.last() == Some(&0) {
@@ -290,5 +299,57 @@ mod tests {
   #[case::p509(assert_bilinearity::<Params>)]
   fn bilinearity(#[case] assertion: fn()) {
     assertion();
+  }
+
+  #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
+  struct PairingVector {
+    a: String,
+    b: String,
+    out: Vec<String>,
+  }
+
+  /// The pairing against RELIC's, coefficient by coefficient over the tower.
+  #[rstest]
+  fn relic_pairing() {
+    for v in relic().vectors::<PairingVector>("pairing") {
+      let a = G1::<Params>::generator() * scalar(&v.a);
+      let b = G2::<Params>::generator() * scalar(&v.b);
+      let coefficients: Vec<Vec<u8>> = pairing(&a, &b)
+        .coefficients()
+        .iter()
+        .flat_map(|c| c.coefficients())
+        .map(|c| {
+          let mut bytes = vec![0; Fp::BYTES];
+          c.write_be_bytes(&mut bytes);
+          bytes
+        })
+        .collect();
+      let expected: Vec<Vec<u8>> = v.out.iter().map(|c| vec_from_hex(c)).collect();
+      assert_eq!(coefficients, expected, "{v:?}");
+    }
+  }
+
+  #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
+  struct KamelPairing {
+    a: String,
+    b: String,
+    trace: String,
+  }
+
+  /// The pairing against kamel78's, by its trace over the base field.
+  #[rstest]
+  fn kamel_pairing() {
+    let corpus = kamel();
+    let g2 = kamel_g2(&corpus.vectors::<KamelMultiple>("mul"));
+    for v in corpus.vectors::<KamelPairing>("pair") {
+      let a = G1::<Params>::generator() * scalar(&v.a);
+      let mut e = pairing(&a, &(g2 * scalar(&v.b)));
+      let mut trace = Fp::ZERO;
+      for _ in 0..24 {
+        trace = trace + e.coefficients()[0].coefficients()[0];
+        e = e.frobenius();
+      }
+      assert_eq!(trace, fp(&v.trace), "{v:?}");
+    }
   }
 }

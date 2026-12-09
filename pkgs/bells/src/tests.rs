@@ -9,15 +9,17 @@
 use crate::curve::Projective;
 use crate::encoding::lift_x;
 use crate::field::Element;
-use crate::group::{G2Curve, G1, G2};
+use crate::group::{G2Curve, G2};
 use crate::h2c::hash_to_field;
-use crate::pairing::{final_exponentiation, miller_loop};
+use crate::p509::{Fp, Fr, Params};
 use crate::params::{BaseField, Bls24Params, ScalarField};
 use crate::prelude::*;
-use crate::scheme::SecretKey;
+use crate::scheme::{PublicKey, SecretKey, Signature};
 use crate::tower::{Fp24, Fp4};
 
 use dash_dev::{vec_from_hex, Corpus};
+use ff::Field;
+use serde::Deserialize;
 
 /// Opens `corpus/<name>.json5` of this crate.
 pub(crate) fn corpus(name: &str) -> Corpus {
@@ -66,11 +68,6 @@ pub(crate) fn sample_twist_points<P: Bls24Params>(count: usize) -> Vec<Projectiv
     .filter_map(|x| lift_x::<G2Curve<P>>(x, false).ok())
     .take(count)
     .collect()
-}
-
-/// The pairing of one pair.
-pub(crate) fn pairing<P: Bls24Params>(a: &G1<P>, b: &G2<P>) -> Fp24<P> {
-  final_exponentiation(miller_loop(&[(*a, *b)]))
 }
 
 /// Adds one to a big-endian number.
@@ -141,3 +138,47 @@ impl rand_core::TryRng for TestRng {
 }
 
 impl rand_core::TryCryptoRng for TestRng {}
+
+pub(crate) fn relic() -> Corpus {
+  corpus("oracle_bls24_509_relic")
+}
+
+pub(crate) fn scalar(hex: &str) -> Fr {
+  Fr::from_be_bytes_reduced(&vec_from_hex(hex))
+}
+
+pub(crate) fn public_key(hex: &str) -> PublicKey<Params> {
+  PublicKey::from_bytes(&repr_from_hex(hex)).unwrap()
+}
+
+pub(crate) fn signature(hex: &str) -> Signature<Params> {
+  Signature::from_bytes(&repr_from_hex(hex)).unwrap()
+}
+
+pub(crate) fn kamel() -> Corpus {
+  corpus("oracle_bls24_509_kamel")
+}
+
+pub(crate) fn fp(hex: &str) -> Fp {
+  Fp::from_be_bytes(&vec_from_hex(hex)).unwrap()
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
+pub(crate) struct KamelMultiple {
+  pub(crate) k: String,
+  pub(crate) g1: [String; 2],
+  pub(crate) g2: [[String; 4]; 2],
+}
+
+pub(crate) fn kamel_fp4(coefficients: &[String; 4]) -> Fp4<Params> {
+  Fp4::from_coefficients(coefficients.each_ref().map(|c| fp(c)))
+}
+
+/// kamel78's generator of G2, which is not RELIC's, from its multiple by one.
+pub(crate) fn kamel_g2(vectors: &[KamelMultiple]) -> G2<Params> {
+  let one = vectors.iter().find(|v| scalar(&v.k) == Fr::ONE).unwrap();
+  let point = G2(Projective::from_affine(kamel_fp4(&one.g2[0]), kamel_fp4(&one.g2[1])));
+  assert!(bool::from(point.0.is_on_curve()) && !bool::from(point.0.is_identity()));
+  assert!(bool::from(point.0.mul_vartime_be(&order_be::<Params>()).is_identity()));
+  point
+}

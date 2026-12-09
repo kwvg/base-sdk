@@ -32,8 +32,13 @@ mod tests {
   use super::*;
   use crate::encoding::EncodedCurve;
   use crate::p509::Params;
+  use crate::prelude::*;
+  use crate::scheme::Signature;
+  use crate::tests::{relic, repr_from_hex};
 
+  use dash_dev::vec_from_hex;
   use rstest::rstest;
+  use serde::Deserialize;
 
   /// `hash_to_curve` gives points of G1 that depend on the message and the
   /// domain separation tag.
@@ -49,5 +54,21 @@ mod tests {
   #[case::p509(assert_hash_to_curve::<Params>)]
   fn hash_to_curve(#[case] assertion: fn()) {
     assertion();
+  }
+
+  #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
+  struct HashVector {
+    dst: String,
+    msg: String,
+    out: String,
+  }
+
+  /// hash_to_curve under both ciphersuites against RELIC.
+  #[rstest]
+  fn relic_hash() {
+    for v in relic().vectors::<HashVector>("hash") {
+      let point = hash_to_g1::<Params>(&vec_from_hex(&v.msg), v.dst.as_bytes());
+      assert_eq!(Signature(point).to_bytes(), repr_from_hex(&v.out), "{v:?}");
+    }
   }
 }
