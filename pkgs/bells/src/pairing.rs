@@ -6,7 +6,7 @@
 
 //! Pairing of a BLS24 curve.
 
-use crate::curve::{Affine, CurveSpec};
+use crate::curve::{Affine, CurveSpec, Projective};
 use crate::field::{Element, SignedField};
 use crate::group::{G2Curve, G1, G2};
 use crate::params::{naf, Bls24Params};
@@ -22,17 +22,9 @@ struct Line<P: Bls24Params> {
   constant: Fp4<P>,
 }
 
-/// A point `(x / z, y / z)` of the twist.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-struct Running<P: Bls24Params> {
-  x: Fp4<P>,
-  y: Fp4<P>,
-  z: Fp4<P>,
-}
-
-impl<P: Bls24Params> Running<P> {
+impl<P: Bls24Params> Projective<G2Curve<P>> {
   /// Doubles the point and returns the tangent at it.
-  fn double(&mut self) -> Line<P> {
+  fn double_with_line(&mut self) -> Line<P> {
     let b = G2Curve::<P>::b();
     let a = (self.x * self.y).mul_by_fp(P::Fp::ONE_HALF);
     let y_squared = self.y.square();
@@ -55,7 +47,7 @@ impl<P: Bls24Params> Running<P> {
 
   /// Adds `q`, which is neither this point nor its negative, and returns the
   /// line through the two.
-  fn add(&mut self, q: &Affine<Fp4<P>>) -> Line<P> {
+  fn add_with_line(&mut self, q: &Affine<Fp4<P>>) -> Line<P> {
     let theta = self.y - q.y * self.z;
     let lambda = self.x - q.x * self.z;
     let c = theta.square();
@@ -88,7 +80,7 @@ struct Pair<P: Bls24Params> {
   g1: Affine<P::Fp>,
   g2: Affine<Fp4<P>>,
   g2_negative: Affine<Fp4<P>>,
-  running: Running<P>,
+  running: Projective<G2Curve<P>>,
 }
 
 /// Returns the product of the Miller functions of length `u` of the pairs, in
@@ -104,11 +96,7 @@ pub(crate) fn miller_loop<P: Bls24Params>(pairs: &[(G1<P>, G2<P>)]) -> Fp24<P> {
         g1,
         g2,
         g2_negative: Affine { x: g2.x, y: -g2.y },
-        running: Running {
-          x: g2.x,
-          y: g2.y,
-          z: Fp4::ONE,
-        },
+        running: Projective::from_affine(g2.x, g2.y),
       })
     })
     .collect();
@@ -118,13 +106,13 @@ pub(crate) fn miller_loop<P: Bls24Params>(pairs: &[(G1<P>, G2<P>)]) -> Fp24<P> {
   for digit in digits.iter().rev().skip(1) {
     f = f.square();
     for pair in &mut pairs {
-      let line = pair.running.double();
+      let line = pair.running.double_with_line();
       f = mul_by_line(f, &line, &pair.g1);
     }
     if *digit != 0 {
       for pair in &mut pairs {
         let addend = if *digit == 1 { pair.g2 } else { pair.g2_negative };
-        let line = pair.running.add(&addend);
+        let line = pair.running.add_with_line(&addend);
         f = mul_by_line(f, &line, &pair.g1);
       }
     }
