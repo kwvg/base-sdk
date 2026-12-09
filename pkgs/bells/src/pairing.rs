@@ -160,11 +160,11 @@ pub(crate) fn pairing_product_is_one<P: Bls24Params>(pairs: &[(G1<P>, G2<P>)]) -
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::p509::Fp;
-  use crate::p509::Params;
+  use crate::p509::{Fp, Params};
   use crate::params::BaseField;
   use crate::tests::{be_words, fp, kamel, kamel_g2, modulus_be, order_be, relic, sample_fp24, scalar, KamelMultiple};
 
+  use crypto_bigint::U4096;
   use dash_dev::vec_from_hex;
   use group::Group;
   use rstest::rstest;
@@ -175,74 +175,22 @@ mod tests {
     final_exponentiation(miller_loop(&[(*a, *b)]))
   }
 
-  fn trim(mut words: Vec<u64>) -> Vec<u64> {
-    while words.last() == Some(&0) {
-      words.pop();
-    }
-    words
-  }
-
-  fn add(a: &[u64], b: &[u64]) -> Vec<u64> {
-    let mut out = Vec::new();
-    let mut carry = 0u128;
-    for index in 0..a.len().max(b.len()) {
-      let sum = u128::from(*a.get(index).unwrap_or(&0)) + u128::from(*b.get(index).unwrap_or(&0)) + carry;
-      out.push(sum as u64);
-      carry = sum >> 64;
-    }
-    out.push(carry as u64);
-    trim(out)
-  }
-
-  /// `a - b`, for `a` not below `b`.
-  fn sub(a: &[u64], b: &[u64]) -> Vec<u64> {
-    let mut out = Vec::new();
-    let mut borrow = false;
-    for (index, word) in a.iter().enumerate() {
-      let (difference, under) = word.overflowing_sub(*b.get(index).unwrap_or(&0));
-      let (difference, under_borrow) = difference.overflowing_sub(u64::from(borrow));
-      out.push(difference);
-      borrow = under || under_borrow;
-    }
-    assert!(!borrow);
-    trim(out)
-  }
-
-  fn mul(a: &[u64], b: &[u64]) -> Vec<u64> {
-    let mut out = vec![0u64; a.len() + b.len()];
-    for (i, x) in a.iter().enumerate() {
-      let mut carry = 0u128;
-      for (j, y) in b.iter().enumerate() {
-        let product = u128::from(*x) * u128::from(*y) + u128::from(out[i + j]) + carry;
-        out[i + j] = product as u64;
-        carry = product >> 64;
-      }
-      out[i + b.len()] = carry as u64;
-    }
-    trim(out)
-  }
-
   /// `final_exponentiation` raises to `3 * (p^24 - 1) / r`. The hard part of
   /// the exponent is `lambda = 3 * (p^8 - p^4 + 1) / r`, checked by its product
   /// with `r`, and the easy part `(p^12 - 1) * (p^4 + 1)` is a Frobenius map.
   fn assert_final_exponent<P: Bls24Params>() {
-    let p = be_words(&modulus_be::<P>());
-    let r = be_words(&order_be::<P>());
-    let s = [P::SEED_ABS];
-    let one = [1u64];
-    let (s2, p2) = (mul(&s, &s), mul(&p, &p));
-    let (s4, p4) = (mul(&s2, &s2), mul(&p2, &p2));
-    let lambda = [
-      mul(&add(&s, &one), &add(&s, &one)),
-      sub(&p, &s),
-      add(&s2, &p2),
-      sub(&add(&s4, &p4), &one),
-    ]
-    .iter()
-    .fold(one.to_vec(), |product, factor| mul(&product, factor));
-    let lambda = add(&lambda, &[3]);
-    let phi = sub(&add(&mul(&p4, &p4), &one), &p4);
-    assert_eq!(mul(&lambda, &r), mul(&phi, &[3]));
+    let wide = |bytes: &[u8]| U4096::from_be_slice(&[&vec![0; U4096::BYTES - bytes.len()], bytes].concat());
+    let (p, r, s) = (
+      wide(&modulus_be::<P>()),
+      wide(&order_be::<P>()),
+      U4096::from(P::SEED_ABS),
+    );
+    let (one, three) = (U4096::ONE, U4096::from(3u64));
+    let (s2, p2) = (s * s, p * p);
+    let (s4, p4) = (s2 * s2, p2 * p2);
+    let lambda = (s + one) * (s + one) * (p - s) * (s2 + p2) * (s4 + p4 - one) + three;
+    assert_eq!(lambda * r, (p4 * p4 - p4 + one) * three);
+    let lambda = be_words(lambda.to_be_bytes().as_ref());
 
     for f in sample_fp24::<P>(1) {
       let easy = f.frobenius_k(12) * f.invert().unwrap();
