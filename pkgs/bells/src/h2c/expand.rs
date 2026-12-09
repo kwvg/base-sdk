@@ -11,10 +11,25 @@ use crate::prelude::*;
 use digest::{block_api::BlockSizeUser, Digest};
 
 /// `expand_message_xmd` of RFC 9380, section 5.3.1, of `message` under `dst`.
-/// `dst` holds at most 255 bytes and `len` is at most 255 digests.
+/// A `dst` over 255 bytes is reduced by section 5.3.3. `len` is at most 255
+/// digests and at most 65535 bytes.
+///
+/// # References
+///
+/// - Section 5.3.1, "expand_message_xmd" <https://datatracker.ietf.org/doc/rfc9380>
+///
+///   > 2.  ABORT if ell > 255 or len_in_bytes > 65535 or len(DST) > 255
 pub(crate) fn expand_message_xmd<D: Digest + BlockSizeUser>(message: &[u8], dst: &[u8], len: usize) -> Vec<u8> {
   let digest_len = <D as Digest>::output_size();
   let block_len = <D as BlockSizeUser>::block_size();
+  let reduced;
+  let dst = match dst.len() {
+    0..=255 => dst,
+    _ => {
+      reduced = D::new().chain_update(b"H2C-OVERSIZE-DST-").chain_update(dst).finalize();
+      &reduced[..]
+    }
+  };
   let dst_len = [dst.len() as u8];
 
   let b0 = D::new()
@@ -73,10 +88,11 @@ mod tests {
     }
   }
 
-  /// `expand_message_xmd` against appendices K.1 and K.3.
+  /// `expand_message_xmd` against appendices K.1, K.2 and K.3.
   #[rstest]
   fn rfc9380_xmd() {
     check_xmd::<sha2::Sha256>("sha256");
+    check_xmd::<sha2::Sha256>("sha256_long_dst");
     check_xmd::<sha2::Sha512>("sha512");
   }
 }

@@ -11,10 +11,18 @@ use super::svdw::map_to_curve;
 use crate::group::{G1Curve, G1};
 use crate::params::{BaseField, Bls24Params};
 
+use digest::typenum::Unsigned;
+use digest::OutputSizeUser;
+
 /// `hash_to_field` of RFC 9380, section 5.2, for two elements. Each is `L`
 /// bytes of `expand_message_xmd` read big-endian modulo `p`.
 pub(crate) fn hash_to_field<P: Bls24Params>(message: &[u8], dst: &[u8]) -> [P::Fp; 2] {
-  let len = (<P::Fp as BaseField>::BITS + P::SECURITY_BITS).div_ceil(8);
+  let len = const {
+    let len = (<P::Fp as BaseField>::BITS + P::SECURITY_BITS).div_ceil(8);
+    // `expand_message_xmd` gives at most 255 digests and 65535 bytes.
+    assert!(2 * len <= 255 * <P::ExpandHash as OutputSizeUser>::OutputSize::USIZE && 2 * len <= 65535);
+    len
+  };
   let uniform = expand_message_xmd::<P::ExpandHash>(message, dst, 2 * len);
   let (first, second) = uniform.split_at(len);
   [first, second].map(P::Fp::from_be_bytes_reduced)
