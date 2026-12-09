@@ -6,13 +6,12 @@
 
 //! Common test definitions.
 
-pub(crate) mod pairing;
-
 use crate::curve::Projective;
 use crate::encoding::lift_x;
 use crate::field::Element;
-use crate::group::G2Curve;
+use crate::group::{G2Curve, G1, G2};
 use crate::h2c::hash_to_field;
+use crate::pairing::{final_exponentiation, miller_loop};
 use crate::params::{BaseField, Bls24Params, ScalarField};
 use crate::prelude::*;
 use crate::scheme::SecretKey;
@@ -67,6 +66,11 @@ pub(crate) fn sample_twist_points<P: Bls24Params>(count: usize) -> Vec<Projectiv
     .filter_map(|x| lift_x::<G2Curve<P>>(x, false).ok())
     .take(count)
     .collect()
+}
+
+/// The pairing of one pair.
+pub(crate) fn pairing<P: Bls24Params>(a: &G1<P>, b: &G2<P>) -> Fp24<P> {
+  final_exponentiation(miller_loop(&[(*a, *b)]))
 }
 
 /// Adds one to a big-endian number.

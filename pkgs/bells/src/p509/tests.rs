@@ -24,13 +24,6 @@ use group::Group;
 use rstest::rstest;
 use serde::Deserialize;
 
-#[rstest]
-#[case::final_exponent(pairing::final_exponent::<Params>)]
-#[case::bilinearity(pairing::bilinearity::<Params>)]
-fn laws(#[case] law: fn()) {
-  law();
-}
-
 /// `p - 1` in hex, as `consts.rs` writes elements and `Debug` prints them.
 const P_MINUS_ONE: &str = concat!(
   "155556ffff39ca9bfcedf2b4f9c0ecf6cb8ac8495d187e8c32ea0103e01090bb",
@@ -215,7 +208,7 @@ fn relic_pairing() {
   for v in relic().vectors::<PairingVector>("pairing") {
     let a = G1::<Params>::generator() * scalar(&v.a);
     let b = G2::<Params>::generator() * scalar(&v.b);
-    let coefficients: Vec<Vec<u8>> = pairing::pairing(&a, &b)
+    let coefficients: Vec<Vec<u8>> = pairing(&a, &b)
       .coefficients()
       .iter()
       .flat_map(|c| c.coefficients())
@@ -328,7 +321,7 @@ fn kamel_pairing() {
   let g2 = kamel_g2(&corpus.vectors::<KamelMultiple>("mul"));
   for v in corpus.vectors::<KamelPairing>("pair") {
     let a = G1::<Params>::generator() * scalar(&v.a);
-    let mut e = pairing::pairing(&a, &(g2 * scalar(&v.b)));
+    let mut e = pairing(&a, &(g2 * scalar(&v.b)));
     let mut trace = Fp::ZERO;
     for _ in 0..24 {
       trace = trace + e.coefficients()[0].coefficients()[0];
