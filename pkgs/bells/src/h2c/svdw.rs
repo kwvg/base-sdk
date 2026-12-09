@@ -20,13 +20,15 @@ pub(crate) fn map_to_curve<P: Bls24Params>(u: P::Fp) -> Projective<G1Curve<P>> {
   let g = |x: P::Fp| x.square() * x + P::B;
   let c1 = g(z);
   let c2 = -(z * P::Fp::ONE_HALF);
-  let three = P::Fp::small(3);
-  let c4 = -(c1.double().double()) * (three * z.square()).invert().unwrap_or(P::Fp::ZERO);
+  let three_z2 = P::Fp::small(3) * z.square();
 
   let tv1 = u.square() * c1;
   let tv2 = P::Fp::ONE + tv1;
   let tv1 = P::Fp::ONE - tv1;
-  let tv3 = (tv1 * tv2).invert().unwrap_or(P::Fp::ZERO);
+  // One inversion gives `tv3` and `c4 = -4 * c1 / three_z2` of the map.
+  let inverse = (tv1 * tv2 * three_z2).invert().unwrap_or(P::Fp::ZERO);
+  let tv3 = inverse * three_z2;
+  let c4 = -(c1.double().double()) * inverse * tv1 * tv2;
   let tv4 = u * tv1 * tv3 * P::MAP_C3;
   let x1 = c2 - tv4;
   let x2 = c2 + tv4;
