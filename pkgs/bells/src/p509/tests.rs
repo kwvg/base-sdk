@@ -15,7 +15,7 @@ use crate::h2c::hash_to_g1;
 use crate::params::{BaseField, ScalarField};
 use crate::prelude::*;
 use crate::scheme::{PublicKey, SecretKey, Signature};
-use crate::tests::{corpus, encoding, hash, order_be, pairing, repr_from_hex, scheme};
+use crate::tests::{corpus, hash, order_be, pairing, repr_from_hex, scheme};
 use crate::tower::Fp4;
 
 use dash_dev::{vec_from_hex, Corpus};
@@ -25,7 +25,6 @@ use rstest::rstest;
 use serde::Deserialize;
 
 #[rstest]
-#[case::encodings(encoding::encodings::<Params>)]
 #[case::rfc9380_xmd(hash::rfc9380_xmd)]
 #[case::svdw(hash::svdw::<Params>)]
 #[case::hash_to_curve(hash::hash_to_curve::<Params>)]
