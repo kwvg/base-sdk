@@ -115,8 +115,7 @@ mod tests {
   use crate::params::ScalarField;
   use crate::prelude::*;
   use crate::scheme::{PublicKey, SecretKey, Signature};
-  use crate::tests::{assert_oracle_multiples, assert_oracle_traces, pairing};
-  use crate::tower::{Fp24, Fp4};
+  use crate::tests::{assert_oracle_multiples, assert_oracle_pairings, assert_oracle_traces};
 
   use dash_dev::{arr_from_hex, vec_from_hex, Corpus};
 
@@ -333,29 +332,9 @@ mod tests {
     }
   }
 
-  #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
-  struct PairingVector {
-    a: String,
-    b: String,
-    out: Vec<String>,
-  }
-
-  /// The pairing against RELIC's, with the scalars on either point or on both.
+  /// The pairing against RELIC's.
   #[rstest]
   fn relic_pairing() {
-    let (g1, g2) = (G1::<Params>::generator(), G2::<Params>::generator());
-    for v in Corpus::open(env!("CARGO_MANIFEST_DIR"), "oracle_bls24_509_relic").vectors::<PairingVector>("pairing") {
-      let a = Fr::from_be_bytes_reduced(&vec_from_hex(&v.a));
-      let b = Fr::from_be_bytes_reduced(&vec_from_hex(&v.b));
-      let coefficients: Vec<Fp4<Params>> = v
-        .out
-        .chunks(4)
-        .map(|c| Fp4::from_coefficients([0, 1, 2, 3].map(|k| Fp::from_be_bytes(&vec_from_hex(&c[k])).unwrap())))
-        .collect();
-      let expected = Fp24::from_coefficients([0, 1, 2, 3, 4, 5].map(|k| coefficients[k]));
-      assert_eq!(pairing(&(g1 * a), &(g2 * b)), expected, "{v:?}");
-      assert_eq!(pairing(&(g1 * (a * b)), &g2), expected, "{v:?}");
-      assert_eq!(pairing(&g1, &(g2 * (a * b))), expected, "{v:?}");
-    }
+    assert_oracle_pairings::<Params>("oracle_bls24_509_relic");
   }
 }

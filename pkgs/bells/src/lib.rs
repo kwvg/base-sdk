@@ -23,7 +23,7 @@ pub mod __private {
 }
 
 cfg_if::cfg_if! {
-  if #[cfg(any(feature = "p477", feature = "p509"))] {
+  if #[cfg(any(feature = "p317", feature = "p477", feature = "p509"))] {
     mod curve;
     mod encoding;
     mod error;
@@ -43,6 +43,8 @@ cfg_if::cfg_if! {
     mod tests;
     mod tower;
 
+    #[cfg(feature = "p317")]
+    pub mod p317;
     #[cfg(feature = "p477")]
     pub mod p477;
     #[cfg(feature = "p509")]

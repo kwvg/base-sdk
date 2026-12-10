@@ -994,6 +994,10 @@ mod tests {
   }
 
   #[rstest]
+  #[cfg_attr(feature = "p317", case::p317(
+    assert_generator::<crate::p317::Params>,
+    &[2, 3, 5, 53, 137, 349, 541, 811, 1693, 24133, 3640754177, 1573787069681]
+  ))]
   #[cfg_attr(feature = "p477", case::p477(
     assert_generator::<crate::p477::Params>,
     &[2, 3, 5, 7, 53, 73, 97, 641, 2969, 14747, 27581, 13185257, 18679079, 1113394621, 274875510199, 3079210768481]

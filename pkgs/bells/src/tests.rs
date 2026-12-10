@@ -26,6 +26,7 @@ use serde::Deserialize;
 macro_rules! per_curve {
   ($name:ident, $assertion:ident) => {
     #[rstest::rstest]
+    #[cfg_attr(feature = "p317", case::p317($assertion::<$crate::p317::Params>))]
     #[cfg_attr(feature = "p477", case::p477($assertion::<$crate::p477::Params>))]
     #[cfg_attr(feature = "p509", case::p509($assertion::<$crate::p509::Params>))]
     fn $name(#[case] assertion: fn()) {
@@ -209,8 +210,36 @@ pub(crate) fn assert_oracle_multiples<P: Bls24Params>(name: &str) {
   }
 }
 
+/// The pairing of multiples of the generators of `P` against an oracle of the
+/// tower of this crate, with the scalars on either point or on both.
+#[cfg(any(feature = "p317", feature = "p509"))]
+pub(crate) fn assert_oracle_pairings<P: Bls24Params>(name: &str) {
+  #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
+  struct Pairing {
+    a: String,
+    b: String,
+    out: Vec<String>,
+  }
+
+  let (g1, g2) = (G1::<P>::base_point(), G2::<P>::base_point());
+  for v in Corpus::open(env!("CARGO_MANIFEST_DIR"), name).vectors::<Pairing>("pairing") {
+    let (a, b) = (scalar::<P>(&v.a), scalar::<P>(&v.b));
+    let fp = |hex: &String| P::Fp::from_be_bytes(&vec_from_hex(hex)).unwrap();
+    let coefficients: Vec<Fp4<P>> = v
+      .out
+      .chunks(4)
+      .map(|c| Fp4::from_coefficients([0, 1, 2, 3].map(|k| fp(&c[k]))))
+      .collect();
+    let expected = Fp24::from_coefficients([0, 1, 2, 3, 4, 5].map(|k| coefficients[k]));
+    assert_eq!(pairing(&g1.times(&a), &g2.times(&b)), expected, "{v:?}");
+    assert_eq!(pairing(&g1.times(&(a * b)), &g2), expected, "{v:?}");
+    assert_eq!(pairing(&g1, &g2.times(&(a * b))), expected, "{v:?}");
+  }
+}
+
 /// The pairing of multiples of the generators of an oracle, by its trace over
 /// the base field, which no choice of tower changes.
+#[cfg(any(feature = "p477", feature = "p509"))]
 pub(crate) fn assert_oracle_traces<P: Bls24Params>(name: &str) {
   #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
   struct Trace {
