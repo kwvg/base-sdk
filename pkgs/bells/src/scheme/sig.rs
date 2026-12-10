@@ -74,8 +74,9 @@ impl<P: Bls24Params> Signature<P> {
   /// # Errors
   ///
   /// Returns `CountMismatch` unless there is one message per key, `EmptyInput`
-  /// when no keys are given, `PointAtInfinity` when a key fails KeyValidate,
-  /// and `VerifyFailed` when the pairing check does not hold.
+  /// when no keys are given, `PointAtInfinity` when a key or the sum of the
+  /// keys of one message fails KeyValidate, and `VerifyFailed` when the
+  /// pairing check does not hold.
   pub fn aggregate_verify(&self, messages: &[&[u8]], pks: &[&PublicKey<P>]) -> Result<(), Error> {
     if pks.len() != messages.len() {
       return Err(Error::CountMismatch);
@@ -157,7 +158,8 @@ mod tests {
   use rstest::rstest;
   use serde::Deserialize;
 
-  /// Aggregate, FastAggregateVerify and AggregateVerify.
+  /// Aggregate, FastAggregateVerify and AggregateVerify, whose keys of one
+  /// message pass KeyValidate as a sum.
   fn assert_aggregates<P: Bls24Params>() {
     let sks: Vec<SecretKey<P>> = (1..=3).map(key::<P>).collect();
     let pks: Vec<PublicKey<P>> = sks.iter().map(SecretKey::public_key).collect();
@@ -206,6 +208,12 @@ mod tests {
       one.aggregate_verify(&[b"a", b"a"], &[refs[0], &infinity]),
       Err(Error::PointAtInfinity)
     );
+    assert_eq!(
+      Signature(G1::infinity()).aggregate_verify(&[b"a", b"a"], &[refs[0], &negated]),
+      Err(Error::PointAtInfinity)
+    );
+    let difference = Signature(one.0 - sks[0].sign(b"b").0);
+    assert_eq!(difference.aggregate_verify(&[b"a", b"b"], &[refs[0], &negated]), Ok(()));
   }
 
   #[rstest]

@@ -36,12 +36,18 @@ pub(crate) fn key_validate<P: Bls24Params>(pk: &G2<P>) -> Result<(), Error> {
 }
 
 /// CoreAggregateVerify over `pairs` of a key and a message, each message
-/// hashed under `dst`. CoreVerify is the case of one pair.
+/// hashed under `dst`. The keys of one message are summed, and the sum passes
+/// KeyValidate as each key does. CoreVerify is the case of one pair.
 ///
 /// # Errors
 ///
-/// Returns `EmptyInput` for no pairs, `PointAtInfinity` when a key fails
-/// KeyValidate, and `VerifyFailed` when the pairing check does not hold.
+/// Returns `EmptyInput` for no pairs, `PointAtInfinity` when a key or the sum
+/// of the keys of one message fails KeyValidate, and `VerifyFailed` when the
+/// pairing check does not hold.
+///
+/// # References
+///
+/// - Section 2.9, "CoreAggregateVerify", draft-irtf-cfrg-bls-signature-07 <https://datatracker.ietf.org/doc/draft-irtf-cfrg-bls-signature/07/>
 pub(crate) fn core_aggregate_verify<P: Bls24Params>(
   sig: &G1<P>,
   pairs: &[(&G2<P>, &[u8])],
@@ -50,11 +56,19 @@ pub(crate) fn core_aggregate_verify<P: Bls24Params>(
   if pairs.is_empty() {
     return Err(Error::EmptyInput);
   }
-  let mut all = Vec::with_capacity(pairs.len() + 1);
-  all.push((*sig, -G2::base_point()));
+  let mut sums: Vec<(&[u8], G2<P>)> = Vec::with_capacity(pairs.len());
   for &(pk, message) in pairs {
     key_validate(pk)?;
-    all.push((hash_to_g1::<P>(message, dst), *pk));
+    match sums.iter_mut().find(|(summed, _)| *summed == message) {
+      Some((_, sum)) => *sum += *pk,
+      None => sums.push((message, *pk)),
+    }
+  }
+  let mut all = Vec::with_capacity(sums.len() + 1);
+  all.push((*sig, -G2::base_point()));
+  for (message, sum) in sums {
+    key_validate(&sum)?;
+    all.push((hash_to_g1::<P>(message, dst), sum));
   }
   if pairing_product_is_one(&all) {
     Ok(())
