@@ -105,14 +105,25 @@ pub type B24509PkBytes = <Params as Bls24Params>::G2Repr;
 pub type B24509SigBytes = <Params as Bls24Params>::G1Repr;
 
 #[cfg(test)]
+#[expect(clippy::unwrap_used, reason = "test code")]
 mod tests {
   use super::*;
+  use crate::error::Error;
+  use crate::field::Element;
+  use crate::group::{G1, G2};
+  use crate::h2c::hash_to_g1;
+  use crate::params::ScalarField;
   use crate::prelude::*;
-  use crate::tests::{be_words, exact_div, order_be, wide};
+  use crate::scheme::{PublicKey, SecretKey, Signature};
+  use crate::tests::{be_words, exact_div, kamel_fp4, kamel_g2, order_be, pairing, wide, KamelMultiple};
+  use crate::tower::{Fp24, Fp4};
 
   use crypto_bigint::U4096;
+  use dash_dev::{arr_from_hex, vec_from_hex, Corpus};
   use ff::Field;
+  use group::Group;
   use rstest::rstest;
+  use serde::Deserialize;
 
   /// The prime factors of `r - 1` and their multiplicities.
   const ORDER_FACTORS: [(u64, u32); 16] = [
@@ -159,5 +170,276 @@ mod tests {
     };
     assert!(is_generator(Params::SCALAR_GENERATOR));
     assert!((2..Params::SCALAR_GENERATOR).all(|g| !is_generator(g)));
+  }
+
+  #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
+  struct HashVector {
+    dst: String,
+    msg: String,
+    out: String,
+  }
+
+  /// hash_to_curve under both ciphersuites against RELIC.
+  #[rstest]
+  fn relic_hash() {
+    for v in Corpus::open(env!("CARGO_MANIFEST_DIR"), "oracle_bls24_509_relic").vectors::<HashVector>("hash") {
+      let point = hash_to_g1::<Params>(&vec_from_hex(&v.msg), v.dst.as_bytes());
+      assert_eq!(Signature(point).to_bytes(), Repr(arr_from_hex(&v.out)), "{v:?}");
+    }
+  }
+
+  #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
+  struct MultipleVector {
+    k: String,
+    out: String,
+  }
+
+  /// Multiples of the generators against RELIC.
+  #[rstest]
+  fn relic_multiples() {
+    let corpus = Corpus::open(env!("CARGO_MANIFEST_DIR"), "oracle_bls24_509_relic");
+    for v in corpus.vectors::<MultipleVector>("mul_g1") {
+      let point = G1::<Params>::generator() * Fr::from_be_bytes_reduced(&vec_from_hex(&v.k));
+      assert_eq!(Signature(point).to_bytes(), Repr(arr_from_hex(&v.out)), "{v:?}");
+    }
+    for v in corpus.vectors::<MultipleVector>("mul_g2") {
+      let point = G2::<Params>::generator() * Fr::from_be_bytes_reduced(&vec_from_hex(&v.k));
+      assert_eq!(PublicKey(point).to_bytes(), Repr(arr_from_hex(&v.out)), "{v:?}");
+    }
+  }
+
+  /// Multiples of the generators against kamel78's, as affine coordinates.
+  #[rstest]
+  fn kamel_multiples() {
+    let corpus = Corpus::open(env!("CARGO_MANIFEST_DIR"), "oracle_bls24_509_kamel");
+    let vectors = corpus.vectors::<KamelMultiple>("mul");
+    let g2 = kamel_g2(&vectors);
+    for v in vectors {
+      let k = Fr::from_be_bytes_reduced(&vec_from_hex(&v.k));
+      let p1 = (G1::<Params>::generator() * k).0.affine().unwrap();
+      assert_eq!(
+        [p1.x, p1.y],
+        v.g1.each_ref().map(|c| Fp::from_be_bytes(&vec_from_hex(c)).unwrap()),
+        "{v:?}"
+      );
+      let p2 = (g2 * k).0.affine().unwrap();
+      assert_eq!([p2.x, p2.y], v.g2.each_ref().map(kamel_fp4), "{v:?}");
+    }
+  }
+
+  #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
+  struct DecodeVector {
+    #[serde(rename = "in")]
+    input: String,
+    out: Decoded,
+  }
+
+  /// RELIC's verdict on a compressed point.
+  #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq)]
+  #[serde(rename_all = "snake_case")]
+  enum Decoded {
+    Valid,
+    NotOnCurve,
+    NotInSubgroup,
+  }
+
+  impl DecodeVector {
+    /// What decoding gives, the input itself when it is a point of the group.
+    fn expected<const N: usize>(&self) -> Result<Repr<N>, Error> {
+      match self.out {
+        Decoded::Valid => Ok(Repr(arr_from_hex(&self.input))),
+        Decoded::NotOnCurve => Err(Error::NotOnCurve),
+        Decoded::NotInSubgroup => Err(Error::NotInSubgroup),
+      }
+    }
+  }
+
+  /// Decoding of compressed points, near the curve's points of small order, and
+  /// off the curve.
+  #[rstest]
+  fn relic_decode() {
+    let corpus = Corpus::open(env!("CARGO_MANIFEST_DIR"), "oracle_bls24_509_relic");
+    for v in corpus.vectors::<DecodeVector>("decode_g1") {
+      let decoded = Signature::<Params>::from_bytes(&Repr(arr_from_hex(&v.input)));
+      assert_eq!(decoded.map(|sig| sig.to_bytes()), v.expected(), "{v:?}");
+    }
+    for v in corpus.vectors::<DecodeVector>("decode_g2") {
+      let decoded = PublicKey::<Params>::from_bytes(&Repr(arr_from_hex(&v.input)));
+      assert_eq!(decoded.map(|pk| pk.to_bytes()), v.expected(), "{v:?}");
+    }
+  }
+
+  #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
+  struct KeyGenVector {
+    ikm: String,
+    key_info: String,
+    sk: String,
+  }
+
+  /// KeyGen against `contrib/gen_keygen.py`.
+  #[rstest]
+  fn keygen() {
+    for v in Corpus::open(env!("CARGO_MANIFEST_DIR"), "keygen_bls24_509").vectors::<KeyGenVector>("keygen") {
+      let sk = SecretKey::<Params>::key_gen(&vec_from_hex(&v.ikm), &vec_from_hex(&v.key_info)).unwrap();
+      assert_eq!(sk.to_bytes().as_slice(), vec_from_hex(&v.sk), "{v:?}");
+      assert_eq!(SecretKey::<Params>::from_bytes(&vec_from_hex(&v.sk)), Ok(sk));
+    }
+  }
+
+  #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
+  struct SignVector {
+    sk: String,
+    msg: String,
+    pk: String,
+    sig: String,
+    pop: String,
+  }
+
+  /// SkToPk, Sign and PopProve against RELIC, and their verification.
+  #[rstest]
+  fn relic_sign() {
+    for v in Corpus::open(env!("CARGO_MANIFEST_DIR"), "oracle_bls24_509_relic").vectors::<SignVector>("sign") {
+      let sk = SecretKey::<Params>::from_bytes(&vec_from_hex(&v.sk)).unwrap();
+      let msg = vec_from_hex(&v.msg);
+      let pk = PublicKey::from_bytes(&Repr(arr_from_hex(&v.pk))).unwrap();
+      let sig = Signature::from_bytes(&Repr(arr_from_hex(&v.sig))).unwrap();
+      let pop = Signature::from_bytes(&Repr(arr_from_hex(&v.pop))).unwrap();
+      assert_eq!(sk.public_key(), pk, "{v:?}");
+      assert_eq!(sk.sign(&msg), sig, "{v:?}");
+      assert_eq!(sk.prove_possession(), pop, "{v:?}");
+      assert_eq!(pk.verify(&msg, &sig), Ok(()));
+      assert_eq!(pk.verify_possession(&pop), Ok(()));
+    }
+  }
+
+  #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
+  struct AggregateVector {
+    pks: Vec<String>,
+    msgs: Vec<String>,
+    sig: String,
+    out: Verified,
+  }
+
+  /// RELIC's verdict on an aggregate signature.
+  #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq)]
+  #[serde(rename_all = "snake_case")]
+  enum Verified {
+    Valid,
+    Invalid,
+  }
+
+  /// AggregateVerify, and FastAggregateVerify where one message is signed,
+  /// against RELIC's pairing products.
+  #[rstest]
+  fn relic_aggregates() {
+    for v in Corpus::open(env!("CARGO_MANIFEST_DIR"), "oracle_bls24_509_relic").vectors::<AggregateVector>("aggregate")
+    {
+      let pks: Vec<PublicKey<Params>> = v
+        .pks
+        .iter()
+        .map(|pk| PublicKey::from_bytes(&Repr(arr_from_hex(pk))).unwrap())
+        .collect();
+      let pks: Vec<&PublicKey<Params>> = pks.iter().collect();
+      let msgs: Vec<Vec<u8>> = v.msgs.iter().map(|msg| vec_from_hex(msg)).collect();
+      let msgs: Vec<&[u8]> = msgs.iter().map(Vec::as_slice).collect();
+      let sig = Signature::from_bytes(&Repr(arr_from_hex(&v.sig))).unwrap();
+      let expected = match v.out {
+        Verified::Valid => Ok(()),
+        Verified::Invalid => Err(Error::VerifyFailed),
+      };
+      assert_eq!(sig.aggregate_verify(&msgs, &pks), expected, "{v:?}");
+      if msgs.iter().all(|msg| *msg == msgs[0]) {
+        assert_eq!(sig.fast_aggregate_verify(msgs[0], &pks), expected, "{v:?}");
+      }
+    }
+  }
+
+  #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
+  struct ThresholdVector {
+    msg: String,
+    ids: Vec<String>,
+    master_pks: Vec<String>,
+    pk_shares: Vec<String>,
+    sig_shares: Vec<String>,
+    sig: String,
+  }
+
+  /// Shares of public keys and recovery of signatures against RELIC.
+  #[rstest]
+  fn relic_threshold() {
+    for v in Corpus::open(env!("CARGO_MANIFEST_DIR"), "oracle_bls24_509_relic").vectors::<ThresholdVector>("threshold")
+    {
+      let master: Vec<PublicKey<Params>> = v
+        .master_pks
+        .iter()
+        .map(|pk| PublicKey::from_bytes(&Repr(arr_from_hex(pk))).unwrap())
+        .collect();
+      let master: Vec<&PublicKey<Params>> = master.iter().collect();
+      let msg = vec_from_hex(&v.msg);
+      let mut shares = Vec::new();
+      for ((id, pk), sig) in v.ids.iter().zip(&v.pk_shares).zip(&v.sig_shares) {
+        let id = Fr::from_be_bytes_reduced(&vec_from_hex(id));
+        let pk = PublicKey::from_bytes(&Repr(arr_from_hex(pk))).unwrap();
+        let sig = Signature::from_bytes(&Repr(arr_from_hex(sig))).unwrap();
+        assert_eq!(PublicKey::derive_share(&master, &id), Ok(pk), "{v:?}");
+        assert_eq!(pk.verify(&msg, &sig), Ok(()));
+        shares.push((id, sig));
+      }
+      assert_eq!(
+        Signature::recover(&shares),
+        Ok(Signature::from_bytes(&Repr(arr_from_hex(&v.sig))).unwrap()),
+        "{v:?}"
+      );
+    }
+  }
+
+  #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
+  struct PairingVector {
+    a: String,
+    b: String,
+    out: Vec<String>,
+  }
+
+  /// The pairing against RELIC's, with the scalars on either point or on both.
+  #[rstest]
+  fn relic_pairing() {
+    let (g1, g2) = (G1::<Params>::generator(), G2::<Params>::generator());
+    for v in Corpus::open(env!("CARGO_MANIFEST_DIR"), "oracle_bls24_509_relic").vectors::<PairingVector>("pairing") {
+      let a = Fr::from_be_bytes_reduced(&vec_from_hex(&v.a));
+      let b = Fr::from_be_bytes_reduced(&vec_from_hex(&v.b));
+      let coefficients: Vec<Fp4<Params>> = v
+        .out
+        .chunks(4)
+        .map(|c| Fp4::from_coefficients([0, 1, 2, 3].map(|k| Fp::from_be_bytes(&vec_from_hex(&c[k])).unwrap())))
+        .collect();
+      let expected = Fp24::from_coefficients([0, 1, 2, 3, 4, 5].map(|k| coefficients[k]));
+      assert_eq!(pairing(&(g1 * a), &(g2 * b)), expected, "{v:?}");
+      assert_eq!(pairing(&(g1 * (a * b)), &g2), expected, "{v:?}");
+      assert_eq!(pairing(&g1, &(g2 * (a * b))), expected, "{v:?}");
+    }
+  }
+
+  #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
+  struct KamelPairing {
+    a: String,
+    b: String,
+    trace: String,
+  }
+
+  /// The pairing against kamel78's, by its trace over the base field.
+  #[rstest]
+  fn kamel_pairing() {
+    let corpus = Corpus::open(env!("CARGO_MANIFEST_DIR"), "oracle_bls24_509_kamel");
+    let g2 = kamel_g2(&corpus.vectors::<KamelMultiple>("mul"));
+    for v in corpus.vectors::<KamelPairing>("pair") {
+      let a = G1::<Params>::generator() * Fr::from_be_bytes_reduced(&vec_from_hex(&v.a));
+      let mut e = pairing(&a, &(g2 * Fr::from_be_bytes_reduced(&vec_from_hex(&v.b))));
+      let mut trace = Fp::ZERO;
+      for _ in 0..24 {
+        trace = trace + e.coefficients()[0].coefficients()[0];
+        e = e.frobenius();
+      }
+      assert_eq!(trace, Fp::from_be_bytes(&vec_from_hex(&v.trace)).unwrap(), "{v:?}");
+    }
   }
 }

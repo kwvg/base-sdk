@@ -123,18 +123,14 @@ pub(crate) fn encode<C: EncodedCurve>(point: &Projective<C>, out: &mut [u8]) {
 mod tests {
   use super::*;
   use crate::group::{G1Curve, G2Curve};
-  use crate::p509::Params;
+
   use crate::params::Bls24Params;
   use crate::prelude::*;
-  use crate::scheme::{PublicKey, Signature};
-  use crate::tests::{modulus_be, per_curve, sample_twist_points, TestRng};
-  use crate::util::Repr;
 
-  use dash_dev::{arr_from_hex, Corpus};
+  use crate::tests::{modulus_be, per_curve, sample_twist_points, TestRng};
+
   use ff::Field;
   use rand_core::Rng;
-  use rstest::rstest;
-  use serde::Deserialize;
 
   /// Decodes `bytes` with the metadata bits of the first byte replaced.
   fn with_metadata<C: EncodedCurve>(bytes: &[u8], m_byte: u8) -> Result<Projective<C>, Error> {
@@ -249,46 +245,4 @@ mod tests {
   }
 
   per_curve!(decoding_is_canonical, assert_decoding_is_canonical);
-
-  #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
-  struct DecodeVector {
-    #[serde(rename = "in")]
-    input: String,
-    out: Decoded,
-  }
-
-  /// RELIC's verdict on a compressed point.
-  #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq)]
-  #[serde(rename_all = "snake_case")]
-  enum Decoded {
-    Valid,
-    NotOnCurve,
-    NotInSubgroup,
-  }
-
-  impl DecodeVector {
-    /// What decoding gives, the input itself when it is a point of the group.
-    fn expected<const N: usize>(&self) -> Result<Repr<N>, Error> {
-      match self.out {
-        Decoded::Valid => Ok(Repr(arr_from_hex(&self.input))),
-        Decoded::NotOnCurve => Err(Error::NotOnCurve),
-        Decoded::NotInSubgroup => Err(Error::NotInSubgroup),
-      }
-    }
-  }
-
-  /// Decoding of compressed points, near the curve's points of small order, and
-  /// off the curve.
-  #[rstest]
-  fn relic_decode() {
-    let corpus = Corpus::open(env!("CARGO_MANIFEST_DIR"), "oracle_bls24_509_relic");
-    for v in corpus.vectors::<DecodeVector>("decode_g1") {
-      let decoded = Signature::<Params>::from_bytes(&Repr(arr_from_hex(&v.input)));
-      assert_eq!(decoded.map(|sig| sig.to_bytes()), v.expected(), "{v:?}");
-    }
-    for v in corpus.vectors::<DecodeVector>("decode_g2") {
-      let decoded = PublicKey::<Params>::from_bytes(&Repr(arr_from_hex(&v.input)));
-      assert_eq!(decoded.map(|pk| pk.to_bytes()), v.expected(), "{v:?}");
-    }
-  }
 }

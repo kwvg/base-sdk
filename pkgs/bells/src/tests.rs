@@ -9,9 +9,10 @@
 use crate::curve::Projective;
 use crate::encoding::lift_x;
 use crate::field::Element;
-use crate::group::{G2Curve, G2};
+use crate::group::{G2Curve, G1, G2};
 use crate::h2c::hash_to_field;
 use crate::p509::{Fp, Fr, Params};
+use crate::pairing::{final_exponentiation, miller_loop};
 use crate::params::{BaseField, Bls24Params, ScalarField};
 use crate::prelude::*;
 use crate::scheme::SecretKey;
@@ -38,6 +39,11 @@ pub(crate) use per_curve;
 /// A secret key that depends on `seed` alone.
 pub(crate) fn key<P: Bls24Params>(seed: u8) -> SecretKey<P> {
   SecretKey::key_gen(&[seed; 32], b"").unwrap()
+}
+
+/// The pairing of one pair.
+pub(crate) fn pairing<P: Bls24Params>(a: &G1<P>, b: &G2<P>) -> Fp24<P> {
+  final_exponentiation(miller_loop(&[(*a, *b)]))
 }
 
 /// Elements of the base field that depend on `count` alone.
