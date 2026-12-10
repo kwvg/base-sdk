@@ -6,10 +6,11 @@
 
 //! Common test definitions.
 
-use crate::curve::Projective;
+use crate::curve::{CurveSpec, Projective};
 use crate::encoding::lift_x;
+use crate::error::Error;
 use crate::field::{Element, SignedField};
-use crate::group::{G2Curve, Point, G1, G2};
+use crate::group::{G1Curve, G2Curve, Point, G1, G2};
 use crate::h2c::hash_to_field;
 use crate::pairing::{final_exponentiation, miller_loop};
 use crate::params::{BaseField, Bls24Params, ScalarField};
@@ -168,22 +169,35 @@ impl rand_core::TryRng for TestRng {
 
 impl rand_core::TryCryptoRng for TestRng {}
 
-/// A multiple of the generators of an oracle, in affine coordinates.
+/// An element of the base field from big-endian hex below the prime.
+fn fp<P: Bls24Params>(hex: impl AsRef<str>) -> P::Fp {
+  P::Fp::from_be_bytes(&vec_from_hex(hex.as_ref())).unwrap()
+}
+
+/// A multiple of the generators of an oracle, in affine coordinates. The
+/// point at infinity has none.
 #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
 struct Multiple {
   k: String,
-  g1: [String; 2],
-  g2: [[String; 4]; 2],
+  g1: Option<[String; 2]>,
+  g2: Option<[[String; 4]; 2]>,
 }
 
 impl Multiple {
   /// The points, with each coordinate below the prime.
   fn points<P: Bls24Params>(&self) -> (G1<P>, G2<P>) {
-    let fp = |hex: &String| P::Fp::from_be_bytes(&vec_from_hex(hex)).unwrap();
-    let fp4 = |hexes: &[String; 4]| Fp4::<P>::from_coefficients(hexes.each_ref().map(fp));
+    let fp4 = |hexes: &[String; 4]| Fp4::<P>::from_coefficients(hexes.each_ref().map(fp::<P>));
+    let g1 = self
+      .g1
+      .as_ref()
+      .map(|c| Projective::from_affine(fp::<P>(&c[0]), fp::<P>(&c[1])));
+    let g2 = self
+      .g2
+      .as_ref()
+      .map(|c| Projective::from_affine(fp4(&c[0]), fp4(&c[1])));
     (
-      Point(Projective::from_affine(fp(&self.g1[0]), fp(&self.g1[1]))),
-      Point(Projective::from_affine(fp4(&self.g2[0]), fp4(&self.g2[1]))),
+      Point(g1.unwrap_or(Projective::IDENTITY)),
+      Point(g2.unwrap_or(Projective::IDENTITY)),
     )
   }
 }
@@ -216,11 +230,10 @@ pub(crate) fn assert_oracle_pairings<P: Bls24Params>(name: &str) {
   let (g1, g2) = (G1::<P>::base_point(), G2::<P>::base_point());
   for v in Corpus::open(env!("CARGO_MANIFEST_DIR"), name).vectors::<Pairing>("pairing") {
     let (a, b) = (scalar::<P>(&v.a), scalar::<P>(&v.b));
-    let fp = |hex: &String| P::Fp::from_be_bytes(&vec_from_hex(hex)).unwrap();
     let coefficients: Vec<Fp4<P>> = v
       .out
       .chunks(4)
-      .map(|c| Fp4::from_coefficients([0, 1, 2, 3].map(|k| fp(&c[k]))))
+      .map(|c| Fp4::from_coefficients([0, 1, 2, 3].map(|k| fp::<P>(&c[k]))))
       .collect();
     let expected = Fp24::from_coefficients([0, 1, 2, 3, 4, 5].map(|k| coefficients[k]));
     assert_eq!(pairing(&g1.times(&a), &g2.times(&b)), expected, "{v:?}");
@@ -241,13 +254,52 @@ pub(crate) fn assert_oracle_traces<P: Bls24Params>(name: &str) {
   }
 
   let (g1, g2) = (G1::<P>::base_point(), G2::<P>::base_point());
-  for v in Corpus::open(env!("CARGO_MANIFEST_DIR"), name).vectors::<Trace>("pair") {
+  for v in Corpus::open(env!("CARGO_MANIFEST_DIR"), name).vectors::<Trace>("pairing") {
     let mut e = pairing(&g1.times(&scalar::<P>(&v.a)), &g2.times(&scalar::<P>(&v.b)));
     let mut trace = P::Fp::ZERO;
     for _ in 0..24 {
       trace = trace + e.c0.c0.c0.c0;
       e = e.frobenius();
     }
-    assert_eq!(trace, P::Fp::from_be_bytes(&vec_from_hex(&v.trace)).unwrap(), "{v:?}");
+    assert_eq!(trace, fp::<P>(&v.trace), "{v:?}");
   }
+}
+
+/// What decoding finds at an abscissa.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq)]
+#[serde(rename_all = "snake_case")]
+enum Found {
+  Valid,
+  NotOnCurve,
+  NotInSubgroup,
+}
+
+/// A compressed point with what an oracle finds at its abscissa, or with what
+/// the derivation of the inputs expects there.
+#[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
+struct Encoding {
+  #[serde(rename = "in")]
+  input: String,
+  #[serde(alias = "expect")]
+  out: Found,
+}
+
+/// Decoding of compressed points of small abscissa, of small order and of the
+/// groups, against the verdicts of `name`.
+pub(crate) fn assert_decodes<P: Bls24Params>(name: &str) {
+  fn check<C: CurveSpec>(vectors: Vec<Encoding>) {
+    for v in vectors {
+      let mut repr = C::Repr::default();
+      repr.as_mut().copy_from_slice(&vec_from_hex(&v.input));
+      let expected = match v.out {
+        Found::Valid => Ok(repr),
+        Found::NotOnCurve => Err(Error::NotOnCurve),
+        Found::NotInSubgroup => Err(Error::NotInSubgroup),
+      };
+      assert_eq!(Point::<C>::decode(&repr).map(|point| point.encode()), expected, "{v:?}");
+    }
+  }
+  let corpus = Corpus::open(env!("CARGO_MANIFEST_DIR"), name);
+  check::<G1Curve<P>>(corpus.vectors("decode_g1"));
+  check::<G2Curve<P>>(corpus.vectors("decode_g2"));
 }

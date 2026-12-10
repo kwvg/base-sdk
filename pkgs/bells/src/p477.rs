@@ -109,7 +109,7 @@ pub type B24477SigBytes = <Params as Bls24Params>::G1Repr;
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::tests::{assert_oracle_multiples, assert_oracle_traces};
+  use crate::tests::{assert_decodes, assert_oracle_multiples, assert_oracle_traces};
 
   use rstest::rstest;
 
@@ -118,5 +118,13 @@ mod tests {
   fn kamel() {
     assert_oracle_multiples::<Params>("oracle_bls24_477_kamel");
     assert_oracle_traces::<Params>("oracle_bls24_477_kamel");
+  }
+
+  /// Compressed points against what the derivation of the inputs expects.
+  /// kamel78 takes the points of order 3 for points of G1, so its verdicts
+  /// pin nothing here.
+  #[rstest]
+  fn decode() {
+    assert_decodes::<Params>("bls24_477_inputs");
   }
 }

@@ -16,197 +16,17 @@
 #include <cstdint>
 #include <cstdio>
 #include <exception>
+#include <fstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 static_assert(RLC_ALLOC == RLC_AUTO, "RELIC values must be plain structs");
 
 namespace {
-//! The ciphersuite of signatures.
-constexpr std::string_view kSigDst = "BLS_SIG_BLS24509G1_XMD:SHA-384_SVDW_RO_POP_";
-//! The ciphersuite of proofs of possession.
-constexpr std::string_view kPopDst = "BLS_POP_BLS24509G1_XMD:SHA-384_SVDW_RO_POP_";
-
-/** A message as RFC 9380 writes those of its vectors. */
-struct Message {
-  //! The text it starts with.
-  std::string_view prefix;
-  //! The character that follows the prefix @c count times.
-  char fill;
-  size_t count;
-  std::string_view note;
-};
-
-//! The messages of the hash_to_curve vectors of RFC 9380.
-constexpr std::array<Message, 5> kHashMessages = {{
-  {"", 0, 0, "empty"},
-  {"abc", 0, 0, "3 bytes"},
-  {"abcdef0123456789", 0, 0, "16 bytes"},
-  {"q128_", 'q', 128, "133 bytes, over a block of SHA-384"},
-  {"a512_", 'a', 512, "517 bytes, over four blocks"},
-}};
-
-/** A value in hex, and what it pins. */
-struct Input {
-  std::string_view hex;
-  std::string_view note;
-};
-
-//! Scalars below r, the edges first.
-constexpr std::array<Input, 12> kScalars = {{
-  {"0", "zero"},
-  {"1", "one"},
-  {"2", "two"},
-  {"3", "three"},
-  {"800000ffff801", "|u|"},
-  {"800007fffc387fc8e70caedadb79f5e8f0464a64f0c9db9276ac5c83ffbe188d406be55e323ba3571f65b13e4a1"
-   "ccc22bff000",
-   "(r - 1) / 2"},
-  {"100000ffff870ff91ce195db5b6f3ebd1e08c94c9e193b724ed58b907ff7c311a80d7cabc647746ae3ecb627c94"
-   "3998457fe000",
-   "r - 1"},
-  {"a03571381750d1fd76500d34085f80841043d2acbcb8e7dd08e9b89e41baff06f836c23b7e118fb0f024208eec4a"
-   "087abc0c3f",
-   "picked once"},
-  {"ef3fd5c4f126d632f964b60f4cbe701ae1f9e8d26e09839ffb6ff0ac8453de306897328c11fbfec8a4d0dd7f3e74"
-   "bcb775cf20",
-   "picked once"},
-  {"b077e30454db0603da6a8ff63fbeb503d8cdf3728391b224e564942e71e97bd5d09869d9cf86401916ce05f8da36"
-   "e84fe1d892",
-   "picked once"},
-  {"f5fc771c94936b0f9a5709bd2c6b6a358db10fa9ed84dc33c4d38bfabeb68f6d74175dd5914f8d65ac3cb0791e8a"
-   "4cbc83cf17",
-   "picked once"},
-  {"81cfbc5d0d505d3ad6be898c1b839dcf2b56209b991d7a84c063801e05564c3e554436d7a40fe06aa49e8a1a2760"
-   "e2399834b9",
-   "picked once"},
-}};
-
-//! The first scalar picked once.
-constexpr size_t kPicked = 7;
-
-//! Messages that keys sign.
-constexpr std::array<Input, 3> kSignMessages = {{
-  {"", "empty"},
-  {"616263", "3 bytes"},
-  {"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f", "32 bytes"},
-}};
-
-//! Scalars that sign each message, the smallest and largest keys first.
-constexpr std::array<size_t, 4> kSignKeys = {1, 6, kPicked, kPicked + 1};
-
-//! Share ids, small and one picked once.
-constexpr std::array<std::string_view, 5> kShareIds = {
-  "1",
-  "2",
-  "3",
-  "6a5369341e548dfb5651e3bceb2b1198136964ff38826bbe101320b5fffcf50d511485a195bbfd047d556019c99b"
-  "9727bac17b",
-  "7",
-};
-
-/** A scalar and the message it signs, as indices of their lists. */
-struct Signer {
-  size_t key;
-  size_t msg;
-};
-
-/** Signers whose signatures add up, and the pairs listed against the sum. */
-struct Aggregate {
-  std::array<Signer, 3> signers;
-  std::array<Signer, 3> listed;
-  size_t count;
-  std::string_view note;
-};
-
-constexpr std::array<Aggregate, 6> kAggregates = {{
-  {{{{7, 1}, {8, 1}}}, {{{7, 1}, {8, 1}}}, 2, "a shared message"},
-  {{{{7, 0}, {8, 1}, {9, 2}}}, {{{7, 0}, {8, 1}, {9, 2}}}, 3, "distinct messages"},
-  {{{{7, 1}}}, {{{7, 1}}}, 1, "one signer"},
-  {{{{7, 1}, {8, 2}}}, {{{7, 2}, {8, 1}}}, 2, "messages swapped between keys"},
-  {{{{7, 1}, {8, 2}}}, {{{7, 1}, {9, 2}}}, 2, "a key replaced"},
-  {{{{7, 1}, {8, 1}}}, {{{7, 1}, {9, 1}}}, 2, "a key replaced under a shared message"},
-}};
-
-/** A secret polynomial of @c threshold coefficients, and the shares that sign. */
-struct Threshold {
-  size_t threshold;
-  size_t shares;
-};
-
-constexpr std::array<Threshold, 4> kThresholds = {{{2, 2}, {2, 3}, {3, 3}, {3, 5}}};
-
-//! Scalars that multiply the generators of G1 and G2 before they pair.
-constexpr std::array<std::array<size_t, 2>, 5> kPairings = {
-  {{1, 1}, {2, 3}, {6, 1}, {kPicked, kPicked + 1}, {kPicked + 2, kPicked + 3}}
-};
-
-/** A small abscissa of E, or its negation, and what it pins. */
-struct SmallFp {
-  dig_t x;
-  bool negated;
-  std::string_view note;
-};
-
-constexpr std::array<SmallFp, 6> kDecodeG1 = {{
-  {0, false, "(0, 1), of order 3"},
-  {1, false, "x = 1"},
-  {2, false, "(2, 3), of order 6"},
-  {3, false, "x = 3"},
-  {4, false, "x = 4"},
-  {1, true, "(-1, 0), of order 2"},
-}};
-
-/** A small abscissa of the twist, c0 + c1 u + (c2 + c3 u) v. */
-struct SmallFp4 {
-  std::array<dig_t, 4> c;
-  std::string_view note;
-};
-
-constexpr std::array<SmallFp4, 10> kDecodeG2 = {{
-  {{0, 0, 0, 0}, "x = 0"},
-  {{1, 0, 0, 0}, "x = 1"},
-  {{2, 0, 0, 0}, "x = 2"},
-  {{4, 0, 0, 0}, "x = 4"},
-  {{6, 0, 0, 0}, "x = 6"},
-  {{1, 1, 1, 1}, "four coefficients of 1"},
-  {{2, 2, 2, 2}, "four coefficients of 2"},
-  {{3, 3, 3, 3}, "four coefficients of 3"},
-  {{4, 4, 4, 4}, "four coefficients of 4"},
-  {{6, 6, 6, 6}, "four coefficients of 6"},
-}};
-
-//! The generator of G2, the cofactor times the point of abscissa 2, by the
-//! coefficients of its abscissa and its ordinate. RELIC sets the multiple of
-//! the point of abscissa 2 + v as its own.
-constexpr std::array<std::array<std::string_view, 4>, 2> kGenerator2 = {{
-  {
-    "123cc561d1499dae80798048d9f46fdbfcbcd51c4508d60a0c46179bcbff78f80d597747c6b5b97953e9d6258699"
-    "2e2c2a1fc5462c47ae295c72638e85273f8f",
-    "0f97c7e528532cf37f3b8a21fdc07f53f2260d16bb6fa7aecfbce145377167600553784fe96252efecbb3720d2f0"
-    "7bc6f33dfd5aa25dbffd4510405463ffc9f3",
-    "03de8a4c14160d408a6bea37ba5d3444acd95078eca5a76ca38efaf845f4138540b701bb015b5a69ce63d0c815b9"
-    "4d4a566e0860e776b2910be8fc05926fd0f6",
-    "086c71f1c9a51ae6aeec302981522c554f80479568fbd94cc88f13507a9dfb996eedbb728f17104aa0b8bdc129ef"
-    "769a644f991180ed0ea144b6b335ea6c48a5",
-  },
-  {
-    "0c7953c751a321fcee30fcfd7897b5e6fe2df1eed13ecbd99584f6f4a915eed9d0de0c254568d8ffaba5431cd618"
-    "79148038c4b420ff7dec044b3322655c91eb",
-    "0ee4df146811c6677452772ff571ba3a4084ef493a598035ed97041e0d0b794dd61bbe5fbf6de8b4acd3784108e7"
-    "d4d297183a0f5b3819c78a58de40bcc3741d",
-    "06ed0ec4a37bb33e3f404cca5bc93ba0b9ae66357692a40b396ad84023f6d0244a000978e5f4f4c8b5cf43961466"
-    "ba245b4ed05c6f61a6720780929174abf85a",
-    "05f972beae3500743c88ded72b744ef5df15e4c28a008f896251220977348789bcb8cd7a867094dff1cf084a4119"
-    "7d3e144237174c32b167a48c2e0b453cc933",
-  },
-}};
-
-constexpr size_t kFpBytes = 64;
-constexpr size_t kScalarBytes = 52;
+//! The flags of a compressed point, of section 5 of
+//! draft-irtf-cfrg-pairing-friendly-curves-16.
 constexpr uint8_t kCompressed = 0x80;
 constexpr uint8_t kInfinity = 0x40;
 constexpr uint8_t kSign = 0x20;
@@ -234,11 +54,42 @@ Bytes Ascii(std::string_view text)
   return {text.begin(), text.end()};
 }
 
-Bytes Expand(const Message& msg)
+/** The curve and the inputs, as `gen_bls24_curve.py` derives them. */
+struct Derived {
+  Json curve;
+  Json inputs;
+};
+
+/** @return The derivation, which the program reads once at its start. */
+Derived& Source()
 {
-  Bytes out = Ascii(msg.prefix);
-  out.insert(out.end(), msg.count, static_cast<uint8_t>(msg.fill));
-  return out;
+  static Derived source;
+  return source;
+}
+
+/**
+ * @param[in] path  File of JSON with comments.
+ *
+ * @return The document of the file.
+ */
+Json Read(const char* path)
+{
+  std::ifstream in(path);
+  if (!in) {
+    throw std::runtime_error(std::string("cannot read ") + path);
+  }
+  return Json::parse(in, nullptr, true, true);
+}
+
+std::string Text(const Json& value)
+{
+  return value.get<std::string>();
+}
+
+/** @return The bytes of a coordinate. */
+size_t FpSize()
+{
+  return Source().curve.at("fp_bytes").get<size_t>();
 }
 
 struct Int;
@@ -252,6 +103,7 @@ struct Int {
   Int()
   {
     bn_new(v);
+    bn_zero(v);
   }
   explicit Int(std::string_view hex)
       : Int()
@@ -386,9 +238,42 @@ const Int& Order()
   return order;
 }
 
-Int Scalar(size_t index)
+/**
+ * @param[in] hex  Number in hex.
+ *
+ * @return The number.
+ */
+Int Number(const Json& hex)
 {
-  return Int(kScalars.at(index).hex);
+  return Int(Text(hex));
+}
+
+Int One()
+{
+  Int out;
+  bn_set_dig(out.v, 1);
+  return out;
+}
+
+/**
+ * @param[out] out  Element to set.
+ * @param[in]  hex  Its value in hex, below the prime.
+ */
+void ReadFp(fp_t out, const Json& hex)
+{
+  const std::string text = Text(hex);
+  fp_read_str(out, text.data(), text.size(), 16);
+}
+
+/**
+ * @param[out] out           Element to set.
+ * @param[in]  coefficients  c0 to c3 of (c0 + c1 u) + (c2 + c3 u) v, in hex.
+ */
+void ReadFp4(fp4_t out, const Json& coefficients)
+{
+  for (size_t i = 0; i < 4; ++i) {
+    ReadFp(out[i / 2][i % 2], coefficients.at(i));
+  }
 }
 
 G1 Generator1()
@@ -399,15 +284,13 @@ G1 Generator1()
   return out;
 }
 
+/** @return The generator of G2 of the curve, where RELIC sets another. */
 G2 Generator2()
 {
   G2 out;
-  for (size_t i = 0; i < 4; ++i) {
-    const std::string_view x = kGenerator2[0].at(i);
-    const std::string_view y = kGenerator2[1].at(i);
-    fp_read_str(out.v->x[i / 2][i % 2], x.data(), x.size(), 16);
-    fp_read_str(out.v->y[i / 2][i % 2], y.data(), y.size(), 16);
-  }
+  const Json& g2 = Source().curve.at("g2");
+  ReadFp4(out.v->x, g2.at(0));
+  ReadFp4(out.v->y, g2.at(1));
   fp4_set_dig(out.v->z, 1);
   out.v->coord = EC_AFFIN;
   Require(ep4_on_curve(out.v) == 1, "the generator of G2 is off the twist");
@@ -464,7 +347,7 @@ bool InSubgroup(const G2& p)
 
 Bytes ScalarBytes(const Int& k)
 {
-  Bytes out(kScalarBytes);
+  Bytes out(Source().curve.at("fr_bytes").get<size_t>());
   bn_write_bin(out.data(), out.size(), k.v);
   return out;
 }
@@ -473,7 +356,7 @@ Bytes FpBytes(const fp_t a)
 {
   Int value;
   fp_prime_back(value.v, a);
-  Bytes out(kFpBytes);
+  Bytes out(FpSize());
   bn_write_bin(out.data(), out.size(), value.v);
   return out;
 }
@@ -555,7 +438,7 @@ Bytes Abscissa(const fp4_t x, uint8_t flags)
 std::string Encode(const G1& p)
 {
   if (ep_is_infty(p.v) == 1) {
-    Bytes out(kFpBytes);
+    Bytes out(FpSize());
     out.at(0) = kCompressed | kInfinity;
     return Hex(out);
   }
@@ -565,38 +448,71 @@ std::string Encode(const G1& p)
 std::string Encode(const G2& p)
 {
   if (ep4_is_infty(p.v) == 1) {
-    Bytes out(4 * kFpBytes);
+    Bytes out(4 * FpSize());
     out.at(0) = kCompressed | kInfinity;
     return Hex(out);
   }
   return Hex(Abscissa(p.v->x, kCompressed | (Larger(p.v->y) ? kSign : 0)));
 }
 
-/**
- * @param[in] comment  What the vector pins.
- *
- * @return A vector whose first member says what it pins.
- */
-Json Row(std::string_view comment)
+/** Stops unless the parameters RELIC holds are those of the curve. */
+void CheckCurve()
 {
-  return Json{{"comment", comment}};
+  const Json& curve = Source().curve;
+  Int p;
+  bn_read_raw(p.v, fp_prime_get(), RLC_FP_DIGS);
+  Require(p == Number(curve.at("p")), "p differs");
+  Require(Order() == Number(curve.at("r")), "r differs");
+
+  const auto u = curve.at("seed").get<int64_t>();
+  Int seed;
+  Int expected;
+  fp_prime_get_par(seed.v);
+  bn_set_dig(expected.v, static_cast<dig_t>(u < 0 ? -u : u));
+  if (u < 0) {
+    bn_neg(expected.v, expected.v);
+  }
+  Require(seed == expected, "the seed differs");
+
+  Int cofactor;
+  ep_curve_get_cof(cofactor.v);
+  Require(cofactor == Number(curve.at("h1")), "the cofactor of G1 differs");
+  fp_t b{};
+  fp_set_dig(b, curve.at("b").get<dig_t>());
+  Require(fp_cmp(ep_curve_get_b(), b) == RLC_EQ, "b differs");
+  // RELIC holds the square of BETA, the other primitive cube root of one.
+  fp_t beta{};
+  ReadFp(beta, curve.at("beta"));
+  fp_sqr(beta, beta);
+  Require(fp_cmp(ep_curve_get_beta(), beta) == RLC_EQ, "BETA differs");
+  G1 g1;
+  ReadFp(g1.v->x, curve.at("g1").at(0));
+  ReadFp(g1.v->y, curve.at("g1").at(1));
+  fp_set_dig(g1.v->z, 1);
+  g1.v->coord = EC_AFFIN;
+  Require(Generator1() == g1, "the generator of G1 differs");
+
+  const int twist = Text(curve.at("twist")) == "D" ? RLC_EP_DTYPE : RLC_EP_MTYPE;
+  Require(ep4_curve_is_twist() == twist, "the type of the twist differs");
+  fp4_t b2{};
+  ReadFp4(b2, curve.at("twist_b"));
+  Require(fp4_cmp(ep4_curve_get_b(), b2) == RLC_EQ, "the constant of the twist differs");
+  ep4_curve_get_cof(cofactor.v);
+  Require(cofactor == Number(curve.at("h2")), "the cofactor of G2 differs");
+  const G2 g2 = Generator2();
+  Require(ep4_on_curve(g2.v) == 1 && InSubgroup(g2), "the generator of G2 is outside G2");
 }
 
-/** @return hash_to_curve of each message under both ciphersuites. */
+/** @return hash_to_curve of each message under its tag. */
 Json HashRows()
 {
   Json rows = Json::array();
-  for (const std::string_view dst : {kSigDst, kPopDst}) {
-    for (const Message& message : kHashMessages) {
-      const Bytes msg = Expand(message);
-      const G1 point = Hash(msg, dst);
-      Require(ep_on_curve(point.v) == 1 && InSubgroup(point), "a hash left G1");
-      Json row = Row(message.note);
-      row["dst"] = dst;
-      row["msg"] = Hex(msg);
-      row["out"] = Encode(point);
-      rows.push_back(row);
-    }
+  for (const Json& input : Source().inputs.at("hash")) {
+    const G1 point = Hash(Unhex(Text(input.at("msg"))), Text(input.at("dst")));
+    Require(ep_on_curve(point.v) == 1 && InSubgroup(point), "a hash left G1");
+    Json row = input;
+    row["out"] = Encode(point);
+    rows.push_back(row);
   }
   return rows;
 }
@@ -610,43 +526,46 @@ template <typename Point>
 Json MultipleRows(const Point& generator)
 {
   Json rows = Json::array();
-  for (size_t i = 0; i < kScalars.size(); ++i) {
-    const Int k = Scalar(i);
-    const Point point = generator * k;
+  for (const Json& input : Source().inputs.at("mul")) {
+    const Point point = generator * Number(input.at("k"));
     Require(InSubgroup(point), "a multiple left the group");
-    Json row = Row(kScalars.at(i).note);
-    row["k"] = Hex(ScalarBytes(k));
+    Json row = input;
     row["out"] = Encode(point);
     rows.push_back(row);
   }
   return rows;
 }
 
-/** @return SkToPk, Sign of each message and PopProve, under each signing key. */
+/**
+ * @param[in] msg  Message in hex.
+ *
+ * @return hash_to_curve of @p msg under the tag of signatures.
+ */
+G1 HashToSign(const Json& msg)
+{
+  return Hash(Unhex(Text(msg)), Text(Source().curve.at("sig_dst")));
+}
+
+/** @return SkToPk, Sign and PopProve of each key and message. */
 Json SignRows()
 {
   const G2 g2 = Generator2();
   Json rows = Json::array();
-  for (const size_t key : kSignKeys) {
-    const Int sk = Scalar(key);
+  for (const Json& input : Source().inputs.at("sign")) {
+    const Int sk = Number(input.at("sk"));
     const G2 pk = g2 * sk;
     const std::string pk_hex = Encode(pk);
-    const G1 pop_base = Hash(Unhex(pk_hex), kPopDst);
+    const G1 pop_base = Hash(Unhex(pk_hex), Text(Source().curve.at("pop_dst")));
     const G1 pop = pop_base * sk;
     Require(Pairing(pop, g2) == Pairing(pop_base, pk), "a proof of possession fails");
-    for (const Input& msg : kSignMessages) {
-      const G1 base = Hash(Unhex(msg.hex), kSigDst);
-      const G1 sig = base * sk;
-      Require(Pairing(sig, g2) == Pairing(base, pk), "a signature fails");
-      const std::string note = std::string(kScalars.at(key).note) + ", " + std::string(msg.note);
-      Json row = Row(note);
-      row["sk"] = Hex(ScalarBytes(sk));
-      row["msg"] = msg.hex;
-      row["pk"] = pk_hex;
-      row["sig"] = Encode(sig);
-      row["pop"] = Encode(pop);
-      rows.push_back(row);
-    }
+    const G1 base = HashToSign(input.at("msg"));
+    const G1 sig = base * sk;
+    Require(Pairing(sig, g2) == Pairing(base, pk), "a signature fails");
+    Json row = input;
+    row["pk"] = pk_hex;
+    row["sig"] = Encode(sig);
+    row["pop"] = Encode(pop);
+    rows.push_back(row);
   }
   return rows;
 }
@@ -656,27 +575,22 @@ Json AggregateRows()
 {
   const G2 g2 = Generator2();
   Json rows = Json::array();
-  for (const Aggregate& aggregate : kAggregates) {
+  for (const Json& input : Source().inputs.at("aggregate")) {
     G1 sig;
-    Gt product;
-    std::vector<std::string> pks;
-    std::vector<std::string> msgs;
-    for (size_t i = 0; i < aggregate.count; ++i) {
-      const Signer& signer = aggregate.signers.at(i);
-      sig = sig + Hash(Unhex(kSignMessages.at(signer.msg).hex), kSigDst) * Scalar(signer.key);
-      const Signer& listed = aggregate.listed.at(i);
-      const G2 pk = g2 * Scalar(listed.key);
-      const std::string_view msg = kSignMessages.at(listed.msg).hex;
-      product = product * Pairing(Hash(Unhex(msg), kSigDst), pk);
-      pks.push_back(Encode(pk));
-      msgs.emplace_back(msg);
+    for (const Json& signer : input.at("signers")) {
+      sig = sig + HashToSign(signer.at("msg")) * Number(signer.at("sk"));
     }
-    const bool valid = product == Pairing(sig, g2);
-    Json row = Row(aggregate.note);
-    row["pks"] = pks;
-    row["msgs"] = msgs;
+    Gt product;
+    Json row =
+      Json{{"comment", input.at("comment")}, {"pks", Json::array()}, {"msgs", Json::array()}};
+    for (const Json& listed : input.at("listed")) {
+      const G2 pk = g2 * Number(listed.at("sk"));
+      product = product * Pairing(HashToSign(listed.at("msg")), pk);
+      row["pks"].push_back(Encode(pk));
+      row["msgs"].push_back(listed.at("msg"));
+    }
     row["sig"] = Encode(sig);
-    row["out"] = valid ? "valid" : "invalid";
+    row["out"] = product == Pairing(sig, g2) ? "valid" : "invalid";
     rows.push_back(row);
   }
   return rows;
@@ -690,7 +604,7 @@ Json AggregateRows()
  */
 Int Evaluate(const std::vector<Int>& coefficients, const Int& x)
 {
-  Int out = Scalar(0);
+  Int out;
   for (size_t i = coefficients.size(); i-- > 0;) {
     out = out * x + coefficients.at(i);
   }
@@ -705,8 +619,8 @@ Int Evaluate(const std::vector<Int>& coefficients, const Int& x)
  */
 Int Lagrange(const std::vector<Int>& ids, size_t i)
 {
-  Int numerator = Scalar(1);
-  Int denominator = Scalar(1);
+  Int numerator = One();
+  Int denominator = One();
   for (size_t j = 0; j < ids.size(); ++j) {
     if (j != i) {
       numerator = numerator * ids.at(j);
@@ -716,32 +630,28 @@ Int Lagrange(const std::vector<Int>& ids, size_t i)
   return numerator * denominator.Inverse();
 }
 
-/** @return Shares of the polynomial of master_pks, and the signature they recover. */
+/** @return Shares of each polynomial, and the signature they recover. */
 Json ThresholdRows()
 {
   const G2 g2 = Generator2();
-  const Bytes msg = Unhex(kSignMessages.at(1).hex);
-  const G1 base = Hash(msg, kSigDst);
   Json rows = Json::array();
-  for (const Threshold& threshold : kThresholds) {
+  for (const Json& input : Source().inputs.at("threshold")) {
+    const G1 base = HashToSign(input.at("msg"));
+    Json row =
+      Json{{"comment", input.at("comment")}, {"msg", input.at("msg")}, {"ids", input.at("ids")}};
     std::vector<Int> coefficients;
-    std::vector<std::string> master_pks;
-    for (size_t j = 0; j < threshold.threshold; ++j) {
-      coefficients.push_back(Scalar(kPicked + j));
-      master_pks.push_back(Encode(g2 * coefficients.back()));
+    for (const Json& coefficient : input.at("coefficients")) {
+      coefficients.push_back(Number(coefficient));
+      row["master_pks"].push_back(Encode(g2 * coefficients.back()));
     }
     std::vector<Int> ids;
-    std::vector<std::string> id_hex;
-    std::vector<std::string> pk_shares;
-    std::vector<std::string> sig_shares;
     std::vector<G1> sigs;
-    for (size_t i = 0; i < threshold.shares; ++i) {
-      ids.emplace_back(kShareIds.at(i));
+    for (const Json& id : input.at("ids")) {
+      ids.push_back(Number(id));
       const Int share = Evaluate(coefficients, ids.back());
-      id_hex.push_back(Hex(ScalarBytes(ids.back())));
-      pk_shares.push_back(Encode(g2 * share));
       sigs.push_back(base * share);
-      sig_shares.push_back(Encode(sigs.back()));
+      row["pk_shares"].push_back(Encode(g2 * share));
+      row["sig_shares"].push_back(Encode(sigs.back()));
     }
     const G1 sig = base * coefficients.at(0);
     G1 recovered;
@@ -749,14 +659,6 @@ Json ThresholdRows()
       recovered = recovered + sigs.at(i) * Lagrange(ids, i);
     }
     Require(recovered == sig, "the shares do not recover the signature");
-    const std::string note =
-      std::to_string(threshold.threshold) + " of " + std::to_string(threshold.shares) + " shares";
-    Json row = Row(note);
-    row["msg"] = Hex(msg);
-    row["ids"] = id_hex;
-    row["master_pks"] = master_pks;
-    row["pk_shares"] = pk_shares;
-    row["sig_shares"] = sig_shares;
     row["sig"] = Encode(sig);
     rows.push_back(row);
   }
@@ -787,16 +689,12 @@ Json PairingRows()
   const Gt base = Pairing(g1, g2);
   Require(!(base == Gt()) && base.Pow(Order()) == Gt(), "the pairing degenerates");
   Json rows = Json::array();
-  for (const auto& [i, j] : kPairings) {
-    const Int a = Scalar(i);
-    const Int b = Scalar(j);
+  for (const Json& input : Source().inputs.at("pairing")) {
+    const Int a = Number(input.at("a"));
+    const Int b = Number(input.at("b"));
     const Gt e = Pairing(g1 * a, g2 * b);
     Require(e == base.Pow(a * b), "the pairing is not bilinear");
-    const std::string note =
-      "a " + std::string(kScalars.at(i).note) + ", b " + std::string(kScalars.at(j).note);
-    Json row = Row(note);
-    row["a"] = Hex(ScalarBytes(a));
-    row["b"] = Hex(ScalarBytes(b));
+    Json row = input;
     row["out"] = GtCoefficients(e);
     rows.push_back(row);
   }
@@ -843,41 +741,24 @@ std::string_view DecodeG2(const fp4_t x)
 }
 
 /**
- * Adds @p x with the sign bit clear and set, labelled @p label.
+ * @param[in] input  Encoding of an abscissa, beside its coefficients.
+ * @param[in] out    What decoding finds there.
  *
- * @param[in,out] rows   Rows to add to.
- * @param[in]     x      Abscissa to encode.
- * @param[in]     label  What decoding finds.
- * @param[in]     note   What the rows pin.
+ * @return The encoding with RELIC's verdict.
  */
-template <typename Field>
-void PushDecode(Json& rows, const Field& x, std::string_view label, std::string_view note)
+Json Decoded(const Json& input, std::string_view out)
 {
-  for (const uint8_t sign : {uint8_t{0}, kSign}) {
-    const std::string side = sign == 0 ? ", sign clear" : ", sign set";
-    Json row = Row(std::string(note) + side);
-    row["in"] = Hex(Abscissa(x, kCompressed | sign));
-    row["out"] = label;
-    rows.push_back(row);
-  }
+  return Json{{"comment", input.at("comment")}, {"in", input.at("in")}, {"out", out}};
 }
 
 /** @return RELIC's verdict on compressed points of G1. */
 Json DecodeG1Rows()
 {
   Json rows = Json::array();
-  for (const SmallFp& small : kDecodeG1) {
+  for (const Json& input : Source().inputs.at("decode_g1")) {
     fp_t x{};
-    fp_set_dig(x, small.x);
-    if (small.negated) {
-      fp_neg(x, x);
-    }
-    PushDecode(rows, x, DecodeG1(x), small.note);
-  }
-  const G1 g1 = Generator1();
-  for (const auto& [point, note] :
-       {std::pair{g1, "the generator"}, {g1 + g1, "twice the generator"}}) {
-    PushDecode(rows, point.v->x, DecodeG1(point.v->x), note);
+    ReadFp(x, input.at("x").at(0));
+    rows.push_back(Decoded(input, DecodeG1(x)));
   }
   return rows;
 }
@@ -886,24 +767,17 @@ Json DecodeG1Rows()
 Json DecodeG2Rows()
 {
   Json rows = Json::array();
-  for (const SmallFp4& small : kDecodeG2) {
+  for (const Json& input : Source().inputs.at("decode_g2")) {
     fp4_t x{};
-    fp_set_dig(x[0][0], small.c[0]);
-    fp_set_dig(x[0][1], small.c[1]);
-    fp_set_dig(x[1][0], small.c[2]);
-    fp_set_dig(x[1][1], small.c[3]);
-    PushDecode(rows, x, DecodeG2(x), small.note);
-  }
-  const G2 g2 = Generator2();
-  for (const auto& [point, note] :
-       {std::pair{g2, "the generator"}, {g2 * Scalar(2), "twice the generator"}}) {
-    PushDecode(rows, point.v->x, DecodeG2(point.v->x), note);
+    ReadFp4(x, input.at("x"));
+    rows.push_back(Decoded(input, DecodeG2(x)));
   }
   return rows;
 }
 
 int Write()
 {
+  CheckCurve();
   Json corpus = Json::object();
   corpus["hash"] = HashRows();
   corpus["mul_g1"] = MultipleRows(Generator1());
@@ -921,8 +795,12 @@ int Write()
 }
 } // namespace
 
-int main()
+int main(int argc, char** argv)
 {
+  if (argc != 3) {
+    std::fputs("usage: gen_relic <curve.json5> <inputs.json5>\n", stderr);
+    return 2;
+  }
   if (core_init() != RLC_OK || ep_param_set(B24_P509) != RLC_OK) {
     std::fputs("RELIC has no BLS24-509\n", stderr);
     core_clean();
@@ -930,6 +808,8 @@ int main()
   }
   int code = 1;
   try {
+    Source().curve = Read(argv[1]);
+    Source().inputs = Read(argv[2]);
     code = Write();
   } catch (const std::exception& e) {
     std::fprintf(stderr, "%s\n", e.what());

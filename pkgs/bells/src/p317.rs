@@ -108,14 +108,16 @@ pub type B24317SigBytes = <Params as Bls24Params>::G1Repr;
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::tests::{assert_oracle_multiples, assert_oracle_pairings};
+  use crate::tests::{assert_decodes, assert_oracle_multiples, assert_oracle_pairings};
 
   use rstest::rstest;
 
-  /// Multiples of the generators of gnark-crypto and its pairing.
+  /// Multiples of the generators of gnark-crypto, its pairing and its verdicts
+  /// on compressed points.
   #[rstest]
   fn gnark() {
     assert_oracle_multiples::<Params>("oracle_bls24_317_gnark");
     assert_oracle_pairings::<Params>("oracle_bls24_317_gnark");
+    assert_decodes::<Params>("oracle_bls24_317_gnark");
   }
 }

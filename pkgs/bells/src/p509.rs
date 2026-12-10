@@ -127,7 +127,7 @@ mod tests {
   use crate::params::ScalarField;
   use crate::prelude::*;
   use crate::scheme::{PublicKey, SecretKey, Signature};
-  use crate::tests::{assert_oracle_multiples, assert_oracle_pairings, assert_oracle_traces};
+  use crate::tests::{assert_decodes, assert_oracle_multiples, assert_oracle_pairings, assert_oracle_traces};
 
   use dash_dev::{arr_from_hex, vec_from_hex, Corpus};
   use group::Group;
@@ -187,46 +187,11 @@ mod tests {
     assert_oracle_traces::<Params>("oracle_bls24_509_kamel");
   }
 
-  #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
-  struct DecodeVector {
-    #[serde(rename = "in")]
-    input: String,
-    out: Decoded,
-  }
-
-  /// RELIC's verdict on a compressed point.
-  #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq)]
-  #[serde(rename_all = "snake_case")]
-  enum Decoded {
-    Valid,
-    NotOnCurve,
-    NotInSubgroup,
-  }
-
-  impl DecodeVector {
-    /// What decoding gives, the input itself when it is a point of the group.
-    fn expected<const N: usize>(&self) -> Result<Repr<N>, Error> {
-      match self.out {
-        Decoded::Valid => Ok(Repr(arr_from_hex(&self.input))),
-        Decoded::NotOnCurve => Err(Error::NotOnCurve),
-        Decoded::NotInSubgroup => Err(Error::NotInSubgroup),
-      }
-    }
-  }
-
-  /// Decoding of compressed points, near the curve's points of small order, and
-  /// off the curve.
+  /// RELIC's verdicts on compressed points, near the curve's points of small
+  /// order, and off the curve.
   #[rstest]
   fn relic_decode() {
-    let corpus = Corpus::open(env!("CARGO_MANIFEST_DIR"), "oracle_bls24_509_relic");
-    for v in corpus.vectors::<DecodeVector>("decode_g1") {
-      let decoded = Signature::<Params>::from_bytes(&Repr(arr_from_hex(&v.input)));
-      assert_eq!(decoded.map(|sig| sig.to_bytes()), v.expected(), "{v:?}");
-    }
-    for v in corpus.vectors::<DecodeVector>("decode_g2") {
-      let decoded = PublicKey::<Params>::from_bytes(&Repr(arr_from_hex(&v.input)));
-      assert_eq!(decoded.map(|pk| pk.to_bytes()), v.expected(), "{v:?}");
-    }
+    assert_decodes::<Params>("oracle_bls24_509_relic");
   }
 
   #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]

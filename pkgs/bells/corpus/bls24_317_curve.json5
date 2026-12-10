@@ -1,0 +1,102 @@
+// pkgs/bells/contrib/gen_bls24_curve.py, 2026-12-10T18:11:23Z
+// The constants of BLS24-317, which gen_bls24_curve.py derives from the seed. It is this crate's own derivation, kept
+// as an exception to the rule that corpora hold third-party values, so that the oracles and the crate read one curve.
+// A number in quotes is big-endian hex.
+{
+  // The bits of p, which name the curve.
+  "bits": 317,
+  // u = 2^31 + 2^30 + 2^28 + 2^27 + 2^24 + 2^16 + 2^15. gnark-crypto v0.19.2 holds it as xGen of ecc/bls24-317.
+  "seed": 3640754176,
+  // p = (u - 1)^2 r / 3 + u, equation 1 of ePrint 2011/465. It passes the Miller-Rabin test to the primes below 180 and
+  // is 3 mod 4, so that Fp2 = Fp[u] / (u^2 + 1).
+  "p": "1058ca226f60892cf28fc5a0b7f9d039169a61e684c73446d6f339e43424bf7e8d512e565dab2aab",
+  // r = u^8 - u^4 + 1, equation 1 of ePrint 2011/465. The entry scalar_generator proves it prime.
+  "r": "443f917ea68dafc2d0b097f28d83cd491cd1e79196bf0e7af000000000000001",
+  // E is y^2 = x^3 + b, with b the least positive one whose curve has the p - u points of the trace u + 1. Table 1 of
+  // ePrint 2011/465 lists it for seeds that are 16 mod 72.
+  "b": 4,
+  // The cofactor of G1, (u - 1)^2 / 3.
+  "h1": "3d512e5584a9aaab",
+  // E' is y^2 = x^3 + b v over Fp4 = Fp2[v] / (v^2 - (1 + u)), a twist of type M. Of b / v and b v it is the one with an
+  // order that r divides, proposition 4 of ePrint 2011/465. v is neither a square nor a cube in Fp4, so that Fp24 =
+  // Fp4[w] / (w^6 - v).
+  "twist": "M",
+  // The constant of E' as c0 to c3 of (c0 + c1 u) + (c2 + c3 u) v, which is how every element of Fp4 below is written.
+  "twist_b": [
+    "00000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "00000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "00000000000000000000000000000000000000000000000000000000000000000000000000000004",
+    "00000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  ],
+  // The cofactor of G2. E' has p^4 + 1 - (t4 +- 3 f) / 2 points, for the trace t4 of E over Fp4 and 4 p^4 = t4^2 + 3
+  // f^2. It is prime to h1 and to r, which the subgroup checks rely on.
+  "h2": "0416447847ba373c0307445c51ce3f6794b6a196037b807603deb0ea8a26cc88f0707d8cd9e96d7ea5c8e850f5306cc3b7285486a4f06bfe651956cc3cd1e6d77ae229d7dc65e3d9d309f43fac42749f6dca9771857f79a338731b5ac8bb149c20c159e556fe74b0ebf4e288bac4cefba2b477ebc01c7110e1ab025b5c6524",
+  // h_eff = 1 - u takes E into G1, as section 7 of RFC 9380 and section 5 of ePrint 2019/403 clear the cofactor of a BLS
+  // curve.
+  "h_eff": -3640754175,
+  // BETA = (t / f - 1) / 2 for 4 p = t^2 + 3 f^2 of equation 1 of ePrint 2011/465, a cube root of one. (BETA x, y) is
+  // -u^4 times (x, y) on G1.
+  "beta": "1058ca223586407a09e2664abf0cb4e711dc161f60ea6ded8b741e815d7b01018ef0d852b6acaaa9",
+  // v^(p - 1) = (1 + u)^((p - 1) / 2), in Fp2.
+  "frobenius_v": [
+    "08e8cabba968a5769001864f37c436d2038c784f00be974d8b481bc210fff37361368b04f76ba0f1",
+    "08e8cabba968a5769001864f37c436d2038c784f00be974d8b481bc210fff37361368b04f76ba0f1"
+  ],
+  // w^(p - 1) / v = (1 + u)^((p - 7) / 12), in Fp2.
+  "frobenius_w": [
+    "0570d2b80db1f5f1e93444db33bb6285ae3312771ac3d4012252bd70d7405f943bdee071e3ab05de",
+    "0ae7f76a61ae933b095b80c5843e6db368674f6f6a036045b4a07c735ce45fea51724de47a0024cd"
+  ],
+  // The generator of G1, h1 times the point of abscissa 1 with the smaller ordinate by sign_GF_p. 1 is the least
+  // positive abscissa of a point that h1 takes off the point at infinity. g1Gen and g2Gen of gnark-crypto v0.19.2 are
+  // these points.
+  "g1": [
+    "0325c2b065c4fac86d1140c27f7335cacb7d5c0542cae9e790b8a1290570a39ca25ffaef7f1da1f7",
+    "032239cb1d737f2283ba0707d11b291df9ac9255df42134f7d5c9a6b3b4038e13b4544bdc6f7e333"
+  ],
+  // The generator of G2, h2 times the point of abscissa 1 with the smaller ordinate, by the rule of g1 over E'.
+  "g2": [
+    [
+      "036a6220950c7870b9d42ff09cefe0520deab97207021685b35ba445849cd469d1be033f82e5f017",
+      "0c91f3b3134fb62c277eddaf617551090b4ce7550b63a7dbdec4aa7aa4398ac69460650efc67408b",
+      "1015c5600f61264941003d36e6c44373cfe660b3e58d022cd09022e888c30019f769bf66aa4d5b1d",
+      "05bad535da2a42c5d074af7c66e0a7f455343c891add40be6fbbe7e3aa9ab0d43f72997d40039ea6"
+    ],
+    [
+      "0af7e47b2c41683b76e545a9124e54500468cb736cf2511bfa4b2a701638da87cf4db32a05c28b24",
+      "019ca14178b54b1f00dfa9f1c2ee3edab9aae97ec0d054b4442ac47f56c08f58e6461943b996d329",
+      "003cc71f2768ccabdb4e59ed5843672aad9ed9cc9013fe03dc4385324fb2b89d19f8441ec780193f",
+      "101a83d160e4cab745f944fe44506b4ca63098605b00d937eebf4785587075d552e11033ff12e8f8"
+    ]
+  ],
+  // The least generator of the scalars. It has the order r - 1, which by Lucas's test proves r prime. r - 1 = u^4 (u -
+  // 1) (u + 1) (u^2 + 1) has the prime factors 2 3 5 53 137 349 541 811 1693 24133 3640754177 1573787069681.
+  "scalar_generator": 7,
+  // Z of the Shallue-van de Woestijne map, the first that the search of appendix H.1 of RFC 9380 finds.
+  "svdw_z": 1,
+  // c1 to c4 of appendix F.1 of RFC 9380, with c3 of sgn0 zero.
+  "svdw_c": [
+    "00000000000000000000000000000000000000000000000000000000000000000000000000000005",
+    "082c651137b044967947e2d05bfce81c8b4d30f342639a236b799cf21a125fbf46a8972b2ed59555",
+    "026004a72dbfe58311f4238bfb2b74e7c30780a099e97424cd5bf01d360994ce5878ca2dc046a040",
+    "0ae5dc16f4eb061df70a83c07aa68ad0b9bc41445884cd848f4cd142cd6dd4ff08e0c98ee91cc716"
+  ],
+  // Bytes of a coordinate, which leave three bits for the flags of the encoding.
+  "fp_bytes": 40,
+  // Bytes of a scalar.
+  "fr_bytes": 32,
+  // k of hash_to_field, in bits. r has 255 bits, so the suite takes k = 128.
+  "level": 128,
+  // The hash of expand_message_xmd, the least of SHA-2 that gives the 2 k bits of RFC 9380, section 5.3.1.
+  "expand_hash": "SHA-256",
+  // L = ceil((ceil(log2(p)) + k) / 8) of RFC 9380, section 5.
+  "l": 56,
+  // H of KeyGen, the least of SHA-2 that gives the ceil(log2(r)) bits of bls-signature-07, section 2.2.
+  "key_hash": "SHA-256",
+  // L = ceil((3 * ceil(log2(r))) / 16) of KeyGen, bls-signature-07, section 2.3.
+  "keygen_l": 48,
+  // The tag of signatures, by bls-signature-07, section 4.1, over the suite of RFC 9380, section 8.10.
+  "sig_dst": "BLS_SIG_BLS24317G1_XMD:SHA-256_SVDW_RO_POP_",
+  // The tag of proofs of possession.
+  "pop_dst": "BLS_POP_BLS24317G1_XMD:SHA-256_SVDW_RO_POP_"
+}

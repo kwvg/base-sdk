@@ -1,0 +1,103 @@
+// pkgs/bells/contrib/gen_bls24_curve.py, 2026-12-10T18:11:23Z
+// The constants of BLS24-477, which gen_bls24_curve.py derives from the seed. It is this crate's own derivation, kept
+// as an exception to the rule that corpora hold third-party values, so that the oracles and the crate read one curve.
+// A number in quotes is big-endian hex.
+{
+  // The bits of p, which name the curve.
+  "bits": 477,
+  // u = -2^48 + 2^45 + 2^31 - 2^7. Table 5 of ePrint 2011/465 lists it, with weight 4.
+  "seed": -246288457138304,
+  // p = (u - 1)^2 r / 3 + u, equation 1 of ePrint 2011/465. It passes the Miller-Rabin test to the primes below 180 and
+  // is 3 mod 4, so that Fp2 = Fp[u] / (u^2 + 1).
+  "p": "167278fac63bd5b007ebb8f693a2ab3dbd9f92cf437c399d928e94bfe9a04a009fda9e8cf9226901de62aea9dcea48bf1a0ebbf8860a5e7ad000152b",
+  // r = u^8 - u^4 + 1, equation 1 of ePrint 2011/465. The entry scalar_generator proves it prime.
+  "r": "57f52ee445cc41781fcd53d13e45f6acdfe4f9f2a3cd414e71238afc9fcfc7d38caef64f4ff79f90013ffffff0000001",
+  // E is y^2 = x^3 + b, with b the least positive one whose curve has the p - u points of the trace u + 1. Table 1 of
+  // ePrint 2011/465 lists it for seeds that are 16 mod 72.
+  "b": 4,
+  // The cofactor of G1, (u - 1)^2 / 3.
+  "h1": "41550aaac04b3fd5000015ab",
+  // E' is y^2 = x^3 + b v over Fp4 = Fp2[v] / (v^2 - (1 + u)), a twist of type M. Of b / v and b v it is the one with an
+  // order that r divides, proposition 4 of ePrint 2011/465. v is neither a square nor a cube in Fp4, so that Fp24 =
+  // Fp4[w] / (w^6 - v).
+  "twist": "M",
+  // The constant of E' as c0 to c3 of (c0 + c1 u) + (c2 + c3 u) v, which is how every element of Fp4 below is written.
+  "twist_b": [
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004",
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  ],
+  // The cofactor of G2. E' has p^4 + 1 - (t4 +- 3 f) / 2 points, for the trace t4 of E over Fp4 and 4 p^4 = t4^2 + 3
+  // f^2. It is prime to h1 and to r, which the subgroup checks rely on.
+  "h2": "0b467fb858d5f3e54d39d6c4aa55ce5efa85df5e182c9af81a223e22a475c04b4b70c431ea66b4684dbacae4e5f29c5a18daf9d037468c46ef4e956aa631fb4deafce8c25cfc1bafc373e10378c39e41217a2dbb9443b97a704d80a520e6d8838f9ab8c07c31b378c0811cb67f3d5a1698730e7be2c8dd0d87390a3d629eacbeee1a961ad7895d6f37630ac7c67b818cbe1cb98c243f4ba165d573b7b536880ee0078b9f97e4907c482bea2fefd4c249dac7ca893b95a90d0fd13607979124",
+  // h_eff = 1 - u takes E into G1, as section 7 of RFC 9380 and section 5 of ePrint 2019/403 clear the cofactor of a BLS
+  // curve.
+  "h_eff": 246288457138305,
+  // BETA = (t / f - 1) / 2 for 4 p = t^2 + 3 f^2 of equation 1 of ePrint 2011/465, a cube root of one. (BETA x, y) is
+  // -u^4 times (x, y) on G1.
+  "beta": "0000000000004cf65d0d25cd98d9f9e750f77f257655784ab7fd14a09dd20008953d6981315fe235763ab96b585fcf1e09a258de3947f1187fbf7f7e",
+  // v^(p - 1) = (1 + u)^((p - 1) / 2), in Fp2.
+  "frobenius_v": [
+    "0cb5f0740d3fbe9f059b38771017f5063ac9387c3bd59562014ae60e700be38cf775fcae975a7fb6a6d3a4b5c95818a492b61f8d3081c1e84e789898",
+    "0cb5f0740d3fbe9f059b38771017f5063ac9387c3bd59562014ae60e700be38cf775fcae975a7fb6a6d3a4b5c95818a492b61f8d3081c1e84e789898"
+  ],
+  // w^(p - 1) / v = (1 + u)^((p - 7) / 12), in Fp2.
+  "frobenius_w": [
+    "13e385630e647ba86ed82c8589a96aeb62362406f3fda926f7980b345c65343925ea56ae4a3fcb82686004b6e3d5d96b4d8ae300e9f6627ce6b35cec",
+    "028ef397b7d75a0799138c7109f940525b696ec84f7e90769af6898b8d3b15c779f047deaee29d7f7602a9f2f9146f53cc83d8f79c13fbfde94cb83f"
+  ],
+  // The generator of G1, h1 times the point of abscissa 1 with the smaller ordinate by sign_GF_p. 1 is the least
+  // positive abscissa of a point that h1 takes off the point at infinity. BLS24_477_PARAMS of
+  // kamel78/efficient-rust-pairings bc646242 holds these points.
+  "g1": [
+    "0e3b0f28d3345c75e41b6aed3ab790406529bc043b2b2b629ce00ef88da85f38d2b112277d091f9bfff4afcba80142966f9cd1af367aff4fafa8efc8",
+    "0eb8de2accd8cdbc61f3d02b8d69cbbf2fc0e447f591257ba59c5c3c44bb7db927c644dd454b3a42d0f7f2e39e2b38b9a85de1328f312ee0880ff4e1"
+  ],
+  // The generator of G2, h2 times the point of abscissa 3 with the smaller ordinate, by the rule of g1 over E'.
+  "g2": [
+    [
+      "002254755d39b815b689f3154d2fc73dc857e562a28cf3c2a6c0797d09e32abb31a9f7fa363a9e17e20f2b77b30b6e704080d9ea06ff34697b666a2b",
+      "108090d3a225c34402465095b27e34dba4b960896e6ab7a5a3b82c0271ebe4e5852738db13d02ddb04db71bea375fb1f0225b33173b6932474da6833",
+      "0c7ae8bc83506717851705524a3f3f1ad9d196eceb893b65c12aa25572eea261c4426997e2d6e79f84e0bb51daee290f9ea9dd8da6ef0b7634283054",
+      "05847c4e2381186ebb98594662b45ddd12934e5836e299de3753815ec3247dda638cee3c3fa653a149bade1bae4ef74ce34febce0dbdfed730679d02"
+    ],
+    [
+      "0ab51d26449cc1293c1cf963c85311197d9625aabd09a0ccc1c670b1c0056974a5dcc6d0bb71e4f5e556f8e8757fdf7680ce4f81b1632f4abd935586",
+      "0c3b58172993c1249e7f6a49ed98e8cf8e89504a92843c562826876a6c1e8c3fbcd2ac56f83b27e4b410f5deb06555c6486c1932adc2486599191f7c",
+      "01a91d4c467176f5ff5fe1735025eb7a15d2e568ecb89ecd976741191ace83301f0cce5ba72281b8e4eadc7f036ecd7989e5263c2dba622b1eac2e18",
+      "0edb07c62166cdd62b0b0c43d04db8f2430e06304af354bffd439b352157f1c38690365a5daa5eb2d902016a6ff4dab40bff41c45199fd5cfce2344b"
+    ]
+  ],
+  // The least generator of the scalars. It has the order r - 1, which by Lucas's test proves r prime. r - 1 = u^4 (u -
+  // 1) (u + 1) (u^2 + 1) has the prime factors 2 3 5 7 53 73 97 641 2969 14747 27581 13185257 18679079 1113394621
+  // 274875510199 3079210768481.
+  "scalar_generator": 13,
+  // Z of the Shallue-van de Woestijne map, the first that the search of appendix H.1 of RFC 9380 finds.
+  "svdw_z": 1,
+  // c1 to c4 of appendix F.1 of RFC 9380, with c3 of sgn0 zero.
+  "svdw_c": [
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000005",
+    "0b393c7d631dead803f5dc7b49d1559edecfc967a1be1ccec9474a5ff4d025004fed4f467c913480ef315754ee75245f8d075dfc43052f3d68000a95",
+    "0253c476130e8948b4afecc4be67962c481289054995b6660955614064cd64e08f3cd23088fc5b58a773a636e632d5ed26fd62af2dd225813ba3d8ea",
+    "0ef6fb51d97d39200547d0a4626c722929150c8a2cfd7bbe61b4632a9bc03155bfe7145dfb6c46013eec74713df185d4bc09d2a5aeb19451e0000e16"
+  ],
+  // Bytes of a coordinate, which leave three bits for the flags of the encoding.
+  "fp_bytes": 60,
+  // Bytes of a scalar.
+  "fr_bytes": 48,
+  // k of hash_to_field, in bits. Table 5 of ePrint 2011/465 estimates 191 bits.
+  "level": 192,
+  // The hash of expand_message_xmd, the least of SHA-2 that gives the 2 k bits of RFC 9380, section 5.3.1.
+  "expand_hash": "SHA-384",
+  // L = ceil((ceil(log2(p)) + k) / 8) of RFC 9380, section 5.
+  "l": 84,
+  // H of KeyGen, the least of SHA-2 that gives the ceil(log2(r)) bits of bls-signature-07, section 2.2.
+  "key_hash": "SHA-384",
+  // L = ceil((3 * ceil(log2(r))) / 16) of KeyGen, bls-signature-07, section 2.3.
+  "keygen_l": 72,
+  // The tag of signatures, by bls-signature-07, section 4.1, over the suite of RFC 9380, section 8.10.
+  "sig_dst": "BLS_SIG_BLS24477G1_XMD:SHA-384_SVDW_RO_POP_",
+  // The tag of proofs of possession.
+  "pop_dst": "BLS_POP_BLS24477G1_XMD:SHA-384_SVDW_RO_POP_"
+}

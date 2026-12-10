@@ -7,14 +7,15 @@
 # See the accompanying file LICENSE or https://opensource.org/license/MIT
 #
 
-"""Write the BLS24 corpora from the pinned oracles.
+"""Write the BLS24 corpora from the derivation and the pinned oracles.
 
 Fetches the `third_party/relic`, `third_party/efficient-rust-pairings` and
 `third_party/wycheproof` submodules at their pins when they are absent. Under
 `target/bells-corpus`, CMake builds RELIC and its program in `relic`, Cargo
 the program in `kamel` and Go the program in `gnark`, with gnark-crypto as
-`go.sum` pins it. The corpora are written only when every program and
-`gen_keygen.py` succeed.
+`go.sum` pins it. `gen_bls24_curve.py` derives the constants and the inputs
+of each curve into `derived`, which every oracle and `gen_keygen.py` read.
+The corpora are written only when every program succeeds.
 
 Each corpus opens with a line naming the program that computed it and the
 UTC time it ran. A corpus whose JSON is unchanged keeps its line.
@@ -29,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import json
 import os
 import subprocess
 import sys
@@ -36,6 +38,7 @@ from pathlib import Path
 from typing import BinaryIO
 
 from common import fetch_submodule, git_out, submodule_pin, write_atomic
+from gen_keygen import load
 
 HERE = Path(__file__).resolve().parent
 
@@ -53,6 +56,13 @@ CORPUS = HERE.parent / "corpus"
 
 # Where the oracles are built by default.
 BUILD = ROOT / "target" / "bells-corpus"
+
+# The source of each oracle and the curves it answers for.
+ORACLES = {
+  "gnark": (HERE / "gnark" / "main.go", ["317"]),
+  "kamel": (HERE / "kamel" / "src" / "main.rs", ["477", "509"]),
+  "relic": (HERE / "relic" / "gen_relic.cpp", ["509"]),
+}
 
 
 class RegenError(Exception):
@@ -98,8 +108,8 @@ def check_pins() -> None:
     print(f"regen: {path} at {pin}", file=sys.stderr)
 
 
-def build(out: Path, jobs: int) -> list[Path]:
-  """Build the oracles under *out* and return their programs.
+def build(out: Path, jobs: int) -> dict[str, Path]:
+  """Build the oracles under *out* and return their programs by name.
 
   The output goes to a log there, named in the error when a build fails.
   """
@@ -139,7 +149,39 @@ def build(out: Path, jobs: int) -> list[Path]:
         run(cmd, log=sink)
       except RegenError as err:
         raise RegenError(f"the build failed, see {log}") from err
-  return [relic / "gen_relic", kamel / "release" / "bells-corpus-kamel", gnark]
+  return {
+    "gnark": gnark,
+    "kamel": kamel / "release" / "bells-corpus-kamel",
+    "relic": relic / "gen_relic",
+  }
+
+
+def derive(out: Path) -> dict[str, tuple[Path, bytes]]:
+  """Derive the constants and the inputs of each curve into *out*.
+
+  Returns each output under its name, with the program that wrote it.
+  """
+  generator = HERE / "gen_bls24_curve.py"
+  out.mkdir(parents=True, exist_ok=True)
+  output = {}
+  for curve in sorted({c for _, curves in ORACLES.values() for c in curves}):
+    for kind in ("curve", "inputs"):
+      name = f"bls24_{curve}_{kind}"
+      body = run([sys.executable, "-I", generator, curve, kind])
+      (out / f"{name}.json5").write_bytes(body)
+      output[name] = (generator, body)
+  return output
+
+
+def check_verdicts(name: str, body: bytes, inputs: Path) -> None:
+  """Fail unless *body* decodes each abscissa as the derivation expects."""
+  expected, answered = load(inputs), json.loads(body)
+  for section in ("decode_g1", "decode_g2"):
+    rows = zip(answered.get(section, []), expected[section], strict=False)
+    for got, want in rows:
+      if got["out"] != want["expect"]:
+        found = f"{got['out']} at {want['comment']}"
+        raise RegenError(f"{name} finds {found}, not {want['expect']}")
 
 
 def write(path: Path, program: Path, body: bytes) -> None:
@@ -190,20 +232,24 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
   args = parse_args()
   check_pins()
-  relic, kamel, gnark = build(args.build.resolve(), args.jobs)
+  programs = build(args.build.resolve(), args.jobs)
+  derived = args.build.resolve() / "derived"
+  output = derive(derived)
+  for oracle, (source, curves) in ORACLES.items():
+    for curve in curves:
+      name = f"oracle_bls24_{curve}_{oracle}"
+      read = [
+        derived / f"bls24_{curve}_{kind}.json5" for kind in ("curve", "inputs")
+      ]
+      body = run([programs[oracle], *read])
+      check_verdicts(name, body, read[1])
+      output[name] = (source, body)
   keygen = HERE / "gen_keygen.py"
-  output = {
-    "oracle_bls24_317_gnark": (HERE / "gnark" / "main.go", run([gnark])),
-    "oracle_bls24_509_relic": (HERE / "relic" / "gen_relic.cpp", run([relic])),
-    **{
-      f"oracle_bls24_{curve}_kamel": (
-        HERE / "kamel" / "src" / "main.rs",
-        run([kamel, curve]),
-      )
-      for curve in ("477", "509")
-    },
-    "keygen_bls24_509": (keygen, run([sys.executable, keygen])),
-  }
+  constants = derived / "bls24_509_curve.json5"
+  output["keygen_bls24_509"] = (
+    keygen,
+    run([sys.executable, keygen, constants]),
+  )
   args.corpus.mkdir(parents=True, exist_ok=True)
   for name, (program, body) in output.items():
     write(args.corpus / f"{name}.json5", program, body)
