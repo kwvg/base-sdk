@@ -11,15 +11,16 @@ use crate::encoding::lift_x;
 use crate::error::Error;
 use crate::field::{Element, SignedField};
 use crate::group::{G1Curve, G2Curve, Point, G1, G2};
-use crate::h2c::hash_to_field;
+use crate::h2c::{hash_to_field, map_to_curve};
 use crate::pairing::{final_exponentiation, miller_loop};
-use crate::params::{BaseField, Bls24Params, ScalarField};
+use crate::params::{BaseField, Bls24Params, ScalarField, Svdw, Twist};
 use crate::prelude::*;
 use crate::scheme::SecretKey;
 use crate::tower::{Fp24, Fp4};
 
 use crypto_bigint::{NonZero, U4096};
 use dash_dev::{vec_from_hex, Corpus};
+use digest::Digest;
 use ff::{Field, PrimeField};
 use serde::Deserialize;
 
@@ -169,10 +170,87 @@ impl rand_core::TryRng for TestRng {
 
 impl rand_core::TryCryptoRng for TestRng {}
 
+/// The constants of a curve, as `contrib/gen_bls24_curve.py` derives them.
+#[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
+struct Derived {
+  bits: usize,
+  seed: i64,
+  p: String,
+  r: String,
+  b: i64,
+  twist: String,
+  twist_b: [String; 4],
+  h_eff: i64,
+  beta: String,
+  frobenius_v: [String; 2],
+  frobenius_w: [String; 2],
+  g1: [String; 2],
+  g2: [[String; 4]; 2],
+  scalar_generator: u32,
+  svdw_z: i64,
+  svdw_c: [String; 4],
+  fp_bytes: usize,
+  fr_bytes: usize,
+  level: usize,
+  expand_hash: String,
+  key_hash: String,
+  sig_dst: String,
+  pop_dst: String,
+}
+
 /// An element of the base field from big-endian hex below the prime.
 fn fp<P: Bls24Params>(hex: impl AsRef<str>) -> P::Fp {
   P::Fp::from_be_bytes(&vec_from_hex(hex.as_ref())).unwrap()
 }
+
+/// Every constant of a curve, written or computed at compile time, is the one
+/// of its derivation.
+fn assert_curve_constants<P: Bls24Params>() {
+  let name = alloc::format!("bls24_{}_curve", P::Fp::BITS);
+  let d: Derived = Corpus::open(env!("CARGO_MANIFEST_DIR"), &name).root();
+  let signed = |n: i64| {
+    if n < 0 {
+      -small::<P>(n.unsigned_abs())
+    } else {
+      small::<P>(n.unsigned_abs())
+    }
+  };
+  let sha = |bytes: usize| alloc::format!("SHA-{}", 8 * bytes);
+
+  assert_eq!((d.bits, d.seed), (P::Fp::BITS, P::SEED));
+  assert_eq!(
+    (vec_from_hex(&d.p), vec_from_hex(&d.r)),
+    (modulus_be::<P>(), order_be::<P>())
+  );
+  assert_eq!((d.fp_bytes, d.fr_bytes), (P::Fp::BYTES, order_be::<P>().len()));
+  assert_eq!((d.b, signed(d.b)), (P::B, P::Fp::B));
+  assert_eq!(d.twist, if P::TWIST == Twist::D { "D" } else { "M" });
+  assert_eq!(d.twist_b.each_ref().map(fp::<P>), P::Fp::TWIST_B);
+  assert_eq!(fp::<P>(&d.beta), P::Fp::BETA);
+  assert_eq!(d.frobenius_v.each_ref().map(fp::<P>), P::Fp::FROBENIUS_V);
+  assert_eq!(d.frobenius_w.each_ref().map(fp::<P>), P::Fp::FROBENIUS_W);
+  assert_eq!(d.g1.each_ref().map(fp::<P>), P::G1_GENERATOR);
+  assert_eq!(d.g2.each_ref().map(|c| c.each_ref().map(fp::<P>)), P::G2_GENERATOR);
+  assert_eq!(d.scalar_generator, P::SCALAR_GENERATOR);
+  assert_eq!(
+    P::Fr::from(u64::from(d.scalar_generator)),
+    P::Fr::MULTIPLICATIVE_GENERATOR
+  );
+  let Svdw { z, c1, c2, c3, c4 } = P::Fp::SVDW;
+  assert_eq!(
+    (signed(d.svdw_z), d.svdw_c.each_ref().map(fp::<P>)),
+    (z, [c1, c2, c3, c4])
+  );
+  let point = map_to_curve::<P>(P::Fp::ONE);
+  assert_eq!(G1Curve::<P>::clear_cofactor(&point), point.mul_vartime(d.h_eff));
+
+  assert_eq!(d.level, P::SECURITY_BITS);
+  assert_eq!(d.expand_hash, sha(<P::ExpandHash as Digest>::output_size()));
+  assert_eq!(d.key_hash, sha(<P::KeyHash as Digest>::output_size()));
+  assert_eq!((d.sig_dst.as_bytes(), d.pop_dst.as_bytes()), (P::SIG_DST, P::POP_DST));
+}
+
+per_curve!(curve_constants, assert_curve_constants);
 
 /// A multiple of the generators of an oracle, in affine coordinates. The
 /// point at infinity has none.
