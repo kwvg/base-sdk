@@ -4,6 +4,7 @@ specification lists.
 | Corpus | Generator | Source |
 | --- | --- | --- |
 | `keygen_bls24_509.json5` | `gen_keygen.py` | KeyGen of draft-irtf-cfrg-bls-signature-07 over the Python standard library |
+| `oracle_bls24_477_kamel.json5` | `kamel` | BLS24-477 of kamel78/efficient-rust-pairings |
 | `oracle_bls24_509_kamel.json5` | `kamel` | BLS24-509 of kamel78/efficient-rust-pairings |
 | `oracle_bls24_509_relic.json5` | `relic` | RELIC |
 | `rfc9380_xmd.json5` | _Not applicable_ | Appendices K.1, K.2 and K.3 of RFC 9380 |

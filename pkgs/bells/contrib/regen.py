@@ -7,7 +7,7 @@
 # See the accompanying file LICENSE or https://opensource.org/license/MIT
 #
 
-"""Write the BLS24-509 corpora from the pinned oracles.
+"""Write the BLS24 corpora from the pinned oracles.
 
 Fetches the `third_party/relic`, `third_party/efficient-rust-pairings` and
 `third_party/wycheproof` submodules at their pins when they are absent. Under
@@ -191,10 +191,13 @@ def main() -> None:
   keygen = HERE / "gen_keygen.py"
   output = {
     "oracle_bls24_509_relic": (HERE / "relic" / "gen_relic.cpp", run([relic])),
-    "oracle_bls24_509_kamel": (
-      HERE / "kamel" / "src" / "main.rs",
-      run([kamel]),
-    ),
+    **{
+      f"oracle_bls24_{curve}_kamel": (
+        HERE / "kamel" / "src" / "main.rs",
+        run([kamel, curve]),
+      )
+      for curve in ("477", "509")
+    },
     "keygen_bls24_509": (keygen, run([sys.executable, keygen])),
   }
   args.corpus.mkdir(parents=True, exist_ok=True)
