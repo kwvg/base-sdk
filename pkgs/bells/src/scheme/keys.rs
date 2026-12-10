@@ -6,8 +6,7 @@
 
 //! Secret and public keys of the BLS signature scheme.
 
-use super::core_ops::{core_aggregate_verify, core_sign, key_validate};
-use super::sig::Signature;
+use super::sig::{core_aggregate_verify, core_sign, key_validate, Signature};
 use crate::error::Error;
 use crate::group::G2;
 use crate::params::{Bls24Params, ScalarField};
