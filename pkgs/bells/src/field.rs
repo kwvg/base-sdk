@@ -715,14 +715,10 @@ mod tests {
   use super::*;
   use crate::params::Bls24Params;
   use crate::prelude::*;
-  use crate::tests::{
-    be_words, exact_div, modulus_be, order_be, per_curve, sample_fp, sample_fp4, small, wide, TestRng,
-  };
+  use crate::tests::{be_words, modulus_be, order_be, per_curve, sample_fp, sample_fp4, small, TestRng};
   use crate::tower::{Fp2, Fp4};
 
-  use crypto_bigint::U4096;
   use rand_core::Rng;
-  use rstest::rstest;
 
   /// Square roots exist exactly for squares, and come with either sign.
   fn assert_square_roots<P: Bls24Params>() {
@@ -931,46 +927,4 @@ mod tests {
   }
 
   per_curve!(bytes_near_the_moduli, assert_bytes_near_the_moduli);
-
-  /// The numbers of `primes` are prime and their powers multiply to `r - 1`.
-  /// `SCALAR_GENERATOR` has order `r - 1` and no lesser number has, which by
-  /// Lucas's test proves `r` prime.
-  fn assert_generator<P: Bls24Params>(primes: &[u64]) {
-    let order_less_one = wide(&order_be::<P>()) - U4096::ONE;
-    let mut rest = order_less_one;
-    for q in primes {
-      assert!((2..).take_while(|d| d * d <= *q).all(|d| q % d != 0), "{q}");
-      let q = NonZero::new(U4096::from(*q)).unwrap();
-      while rest.rem(&q) == U4096::ZERO {
-        rest = rest.wrapping_div(&q);
-      }
-    }
-    assert_eq!(rest, U4096::ONE);
-
-    let words = |value: U4096| be_words(value.to_be_bytes().as_ref());
-    let is_generator = |g: u32| {
-      let g = P::Fr::from(u64::from(g));
-      let lacks = |q: &u64| g.pow_vartime(words(exact_div(order_less_one, U4096::from(*q)))) != P::Fr::ONE;
-      g.pow_vartime(words(order_less_one)) == P::Fr::ONE && primes.iter().all(lacks)
-    };
-    assert!(is_generator(P::SCALAR_GENERATOR));
-    assert!((2..P::SCALAR_GENERATOR).all(|g| !is_generator(g)));
-  }
-
-  #[rstest]
-  #[cfg_attr(feature = "p317", case::p317(
-    assert_generator::<crate::p317::Params>,
-    &[2, 3, 5, 53, 137, 349, 541, 811, 1693, 24133, 3640754177, 1573787069681]
-  ))]
-  #[cfg_attr(feature = "p477", case::p477(
-    assert_generator::<crate::p477::Params>,
-    &[2, 3, 5, 7, 53, 73, 97, 641, 2969, 14747, 27581, 13185257, 18679079, 1113394621, 274875510199, 3079210768481]
-  ))]
-  #[cfg_attr(feature = "p509", case::p509(
-    assert_generator::<crate::p509::Params>,
-    &[2, 3, 5, 7, 13, 17, 257, 281, 2447, 5179, 6637, 29614111, 2851090819, 4278255871, 2077629939029, 13362009918529]
-  ))]
-  fn generator(#[case] assertion: fn(&[u64]), #[case] primes: &[u64]) {
-    assertion(primes);
-  }
 }

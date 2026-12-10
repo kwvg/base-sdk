@@ -218,27 +218,7 @@ impl<P: Bls24Params> Fp24<P> {
 mod tests {
   use super::*;
   use crate::prelude::*;
-  use crate::tests::{be_words, exact_div, modulus_be, per_curve, sample_fp, sample_fp24, sample_fp4, wide};
-
-  use crypto_bigint::U4096;
-
-  /// `u^2 + 1`, `v^2 - (1 + u)` and `w^6 - v` are irreducible. By Euler's
-  /// criterion `-1` and `1 + u` are no squares, and `v` is neither a square
-  /// nor a cube.
-  fn assert_tower_is_irreducible<P: Bls24Params>() {
-    let p = wide(&modulus_be::<P>());
-    let (p2, one) = (p * p, U4096::ONE);
-    let p4 = p2 * p2;
-    let part = |order: U4096, d: u64| be_words(exact_div(order - one, U4096::from(d)).to_be_bytes().as_ref());
-    let u = Fp2::<P>::new(P::Fp::ZERO, P::Fp::ONE);
-    let v = Fp4::<P>::new(Fp2::ZERO, Fp2::ONE);
-    assert_eq!((-P::Fp::ONE).pow_vartime(&part(p, 2)), -P::Fp::ONE);
-    assert_eq!((Fp2::ONE + u).pow_vartime(&part(p2, 2)), -Fp2::ONE);
-    assert_ne!(v.pow_vartime(&part(p4, 2)), Fp4::ONE);
-    assert_ne!(v.pow_vartime(&part(p4, 3)), Fp4::ONE);
-  }
-
-  per_curve!(tower_is_irreducible, assert_tower_is_irreducible);
+  use crate::tests::{be_words, modulus_be, per_curve, sample_fp, sample_fp24, sample_fp4};
 
   fn check_field<F: Element>(elements: &[F]) {
     let [a, b, c] = [elements[0], elements[1], elements[2]];

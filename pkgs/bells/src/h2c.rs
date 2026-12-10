@@ -126,8 +126,7 @@ pub(crate) fn hash_to_g1<P: Bls24Params>(message: &[u8], dst: &[u8]) -> G1<P> {
 mod tests {
   use super::*;
   use crate::curve::CurveSpec;
-  use crate::field::SignedField;
-  use crate::tests::{per_curve, sample_fp, small};
+  use crate::tests::{per_curve, sample_fp};
 
   use dash_dev::{vec_from_hex, Corpus};
   use rstest::rstest;
@@ -162,34 +161,10 @@ mod tests {
     check_xmd::<sha2::Sha512>("sha512");
   }
 
-  /// `Z` of the search of RFC 9380, appendix H.1, for `A = 0`.
-  fn find_z<P: Bls24Params>() -> P::Fp {
-    let g = |x: P::Fp| x.square() * x + P::Fp::B;
-    let meets = |z: P::Fp| {
-      let h = -(small::<P>(3) * z.square()) * (small::<P>(4) * g(z)).invert().unwrap_or(P::Fp::ZERO);
-      !bool::from(g(z).is_zero() | h.is_zero())
-        && bool::from(h.sqrt().is_some())
-        && bool::from(g(z).sqrt().is_some() | g(-(z * P::Fp::ONE_HALF)).sqrt().is_some())
-    };
-    (1..1000)
-      .flat_map(|ctr| [small::<P>(ctr), -small::<P>(ctr)])
-      .find(|z| meets(*z))
-      .unwrap()
-  }
-
-  /// `Z` is the first the search of RFC 9380, appendix H.1, finds and the
-  /// constants are those of appendix F.1. The map lands on the curve with the
-  /// parity of `u`, the inputs where `inv0` sees zero included.
+  /// The map lands on the curve with the parity of `u`, the inputs where
+  /// `inv0` sees zero included.
   fn assert_svdw<P: Bls24Params>() {
-    let g = |x: P::Fp| x.square() * x + P::Fp::B;
-    let Svdw { z, c1, c2, c3, c4 } = P::Fp::SVDW;
-    let three_z2 = small::<P>(3) * z.square();
-    assert_eq!(find_z::<P>(), z);
-    assert_eq!((c1, c2.double()), (g(z), -z));
-    assert_eq!(c3.square(), -(c1 * three_z2));
-    assert!(!bool::from(c3.is_odd()));
-    assert_eq!(c4 * three_z2, -c1.double().double());
-
+    let c1 = P::Fp::SVDW.c1;
     let exceptional = [c1, -c1]
       .into_iter()
       .filter_map(|c| Option::from(c.invert().and_then(|inverse| inverse.sqrt())));

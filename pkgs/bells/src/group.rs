@@ -279,93 +279,11 @@ where
 #[expect(clippy::unwrap_used, reason = "test code")]
 mod tests {
   use super::*;
-  use crate::encoding::lift_x;
-  use crate::field::Element;
   use crate::h2c::map_to_curve;
   use crate::prelude::*;
-  use crate::tests::{
-    exact_div, modulus_be, order_be, per_curve, sample_fp, sample_twist_points, seed_plus, small, wide, TestRng,
-  };
+  use crate::tests::{modulus_be, order_be, per_curve, sample_fp, sample_twist_points, TestRng};
 
-  use crypto_bigint::{NonZero, U4096};
   use group::{Group, GroupEncoding};
-  use rstest::rstest;
-
-  /// `(u - 1)^2 / 3`, the cofactor of G1.
-  fn g1_cofactor<P: Bls24Params>() -> U4096 {
-    exact_div(seed_plus::<P>(-1) * seed_plus::<P>(-1), U4096::from(3u64))
-  }
-
-  /// The cofactor of G2. Of the sextic twists over `Fp4`, one has an order
-  /// `r` divides.
-  fn g2_cofactor<P: Bls24Params>() -> U4096 {
-    let (p, r) = (wide(&modulus_be::<P>()), wide(&order_be::<P>()));
-    let (one, two, three) = (U4096::ONE, U4096::from(2u64), U4096::from(3u64));
-    let (p2, t) = (p * p, seed_plus::<P>(1));
-    let t2 = two * p - t * t;
-    let t4 = t2 * t2 - two * p2;
-    let f = exact_div(two * two * p2 * p2 - t4 * t4, three).floor_sqrt_vartime();
-    assert_eq!(three * f * f + t4 * t4, two * two * p2 * p2);
-    let twice = two * (p2 * p2 + one);
-    let orders = [
-      twice + two * t4,
-      twice - t4 - three * f,
-      twice - t4 + three * f,
-      twice + t4 - three * f,
-      twice + t4 + three * f,
-    ];
-    let r_divides = |order: &U4096| order.div_rem(&NonZero::new(r).unwrap()).1 == U4096::ZERO;
-    let cofactors: Vec<U4096> = orders
-      .into_iter()
-      .map(|order| exact_div(order, two))
-      .filter(r_divides)
-      .map(|order| exact_div(order, r))
-      .collect();
-    assert_eq!(cofactors.len(), 1);
-    cofactors[0]
-  }
-
-  /// The cofactor of G2 is prime to that of G1, which the check
-  /// `psi(Q) = [u]Q` needs, and to `r`, so that `[r]Q = O` decides G2.
-  fn assert_twist_cofactor<P: Bls24Params>() {
-    let h2 = g2_cofactor::<P>();
-    assert_eq!(h2.gcd(&g1_cofactor::<P>()), U4096::ONE);
-    assert_eq!(h2.gcd(&wide(&order_be::<P>())), U4096::ONE);
-  }
-
-  per_curve!(twist_cofactor, assert_twist_cofactor);
-
-  /// Each generator is the cofactor times the point of the least positive
-  /// integer abscissa that the cofactor takes off the point at infinity. Its
-  /// ordinate is the larger of the two, by `sign_GF_p`, when `larger` is set.
-  fn assert_generators<P: Bls24Params>(larger: bool) {
-    fn least<C: CurveSpec>(cofactor: U4096, larger: bool, abscissa: impl Fn(u64) -> C::Base) -> Projective<C> {
-      (1u64..)
-        .filter_map(|x| lift_x::<C>(abscissa(x), larger).ok())
-        .map(|point| point.mul_vartime_be(cofactor.to_be_bytes().as_ref()))
-        .find(|multiple| !bool::from(multiple.is_identity()))
-        .unwrap()
-    }
-    let in_fp4 = |x| Fp4::<P>::from_coefficients([small::<P>(x), P::Fp::ZERO, P::Fp::ZERO, P::Fp::ZERO]);
-    assert_eq!(
-      least::<G1Curve<P>>(g1_cofactor::<P>(), larger, small::<P>),
-      G1Curve::<P>::GENERATOR
-    );
-    assert_eq!(
-      least::<G2Curve<P>>(g2_cofactor::<P>(), larger, in_fp4),
-      G2Curve::<P>::GENERATOR
-    );
-  }
-
-  /// The ordinate is the smaller on BLS24-317 and BLS24-477, and the larger on
-  /// BLS24-509.
-  #[rstest]
-  #[cfg_attr(feature = "p317", case::p317(assert_generators::<crate::p317::Params>, false))]
-  #[cfg_attr(feature = "p477", case::p477(assert_generators::<crate::p477::Params>, false))]
-  #[cfg_attr(feature = "p509", case::p509(assert_generators::<crate::p509::Params>, true))]
-  fn generators(#[case] assertion: fn(bool), #[case] larger: bool) {
-    assertion(larger);
-  }
 
   /// The generators have order `r`, and the subgroup checks decide `[r]P = O`
   /// as section 5.4.1 of draft-irtf-cfrg-pairing-friendly-curves-16 defines

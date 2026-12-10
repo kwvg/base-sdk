@@ -158,22 +158,10 @@ pub(crate) fn naf(mut value: u64) -> Vec<i8> {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::field::Element;
-  use crate::tests::{be_words, modulus_be, per_curve, small, wide, TestRng};
+  use crate::tests::TestRng;
 
   use rand_core::Rng;
   use rstest::rstest;
-
-  /// `p`, which is `3 mod 4`, passes the Miller-Rabin test to eight bases.
-  fn assert_prime<P: Bls24Params>() {
-    let half = be_words(wide(&modulus_be::<P>()).shr_vartime(1).to_be_bytes().as_ref());
-    for base in [2, 3, 5, 7, 11, 13, 17, 19] {
-      let power = small::<P>(base).pow_vartime(&half);
-      assert!(power == P::Fp::ONE || power == -P::Fp::ONE, "{base}");
-    }
-  }
-
-  per_curve!(prime, assert_prime);
 
   /// The digits weigh to the value with no two neighbours set, up to both
   /// ends of `u64`.

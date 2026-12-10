@@ -18,7 +18,7 @@ use crate::prelude::*;
 use crate::scheme::SecretKey;
 use crate::tower::{Fp24, Fp4};
 
-use crypto_bigint::{NonZero, U4096};
+use crypto_bigint::U4096;
 use dash_dev::{vec_from_hex, Corpus};
 use digest::Digest;
 use ff::{Field, PrimeField};
@@ -131,13 +131,6 @@ pub(crate) fn wide(bytes: &[u8]) -> U4096 {
 /// `|u + offset|` for the seed `u`.
 pub(crate) fn seed_plus<P: Bls24Params>(offset: i64) -> U4096 {
   U4096::from((P::SEED + offset).unsigned_abs())
-}
-
-/// `a / d`, which leaves no remainder.
-pub(crate) fn exact_div(a: U4096, d: U4096) -> U4096 {
-  let (quotient, remainder) = a.div_rem(&NonZero::new(d).unwrap());
-  assert_eq!(remainder, U4096::ZERO);
-  quotient
 }
 
 /// A fixed stream of bytes, for tests that need a `CryptoRng`.
