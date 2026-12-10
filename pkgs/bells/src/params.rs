@@ -74,8 +74,8 @@ impl<T: Copy + Default + Send + Sync + 'static + AsRef<[u8]> + AsMut<[u8]> + Deb
 
 /// The parameters of one BLS24 curve.
 ///
-/// For the seed `u`, `r = u^8 - u^4 + 1` and `p = (u - 1)^2 r / 3 + u` is
-/// `3 mod 4`.
+/// The seed `u` gives the group order `r = u^8 - u^4 + 1` and the prime
+/// `p = (u - 1)^2 r / 3 + u`, which is `3 mod 4`.
 pub trait Bls24Params:
   'static + Copy + Debug + Default + Eq + core::hash::Hash + Send + Sync + crate::sealed::Sealed
 {
@@ -90,6 +90,8 @@ pub trait Bls24Params:
 
   /// The seed `u`.
   const SEED: i64;
+  /// A generator of the multiplicative group of the scalar field.
+  const SCALAR_GENERATOR: u32;
 
   /// The twist that carries G2.
   const TWIST: Twist;
@@ -147,24 +149,14 @@ mod tests {
   use super::*;
   use crate::field::Element;
   use crate::p509::Params;
-  use crate::tests::{be_words, modulus_be, order_be, seed_plus, wide, TestRng};
+  use crate::tests::{be_words, modulus_be, wide, TestRng};
 
-  use crypto_bigint::U4096;
   use rand_core::Rng;
   use rstest::rstest;
 
-  /// `r` and `p` follow from the seed. `p` is `3 mod 4` and passes the
-  /// Miller-Rabin test to eight bases.
-  fn assert_family<P: Bls24Params>() {
-    let (p, r) = (wide(&modulus_be::<P>()), wide(&order_be::<P>()));
-    let (s, less) = (seed_plus::<P>(0), seed_plus::<P>(-1));
-    let (one, three) = (U4096::ONE, U4096::from(3u64));
-    let s4 = s * s * s * s;
-    assert_eq!(r, s4 * s4 - s4 + one);
-    let tripled = if P::SEED < 0 { p + s } else { p - s } * three;
-    assert_eq!(tripled, less * less * r);
-    assert_eq!(p.as_words()[0] % 4, 3);
-    let half = be_words(p.shr_vartime(1).to_be_bytes().as_ref());
+  /// `p`, which is `3 mod 4`, passes the Miller-Rabin test to eight bases.
+  fn assert_prime<P: Bls24Params>() {
+    let half = be_words(wide(&modulus_be::<P>()).shr_vartime(1).to_be_bytes().as_ref());
     for base in [2, 3, 5, 7, 11, 13, 17, 19] {
       let power = P::Fp::small(base).pow_vartime(&half);
       assert!(power == P::Fp::ONE || power == -P::Fp::ONE, "{base}");
@@ -172,8 +164,8 @@ mod tests {
   }
 
   #[rstest]
-  #[case::p509(assert_family::<Params>)]
-  fn family(#[case] assertion: fn()) {
+  #[case::p509(assert_prime::<Params>)]
+  fn prime(#[case] assertion: fn()) {
     assertion();
   }
 

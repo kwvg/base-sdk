@@ -6,40 +6,19 @@
 
 //! Constants of BLS24-509.
 
-use crate::field::{Fp as FpOf, FpParams, Fr as FrOf, FrParams};
+use super::params::Params;
+use crate::field::{Fp as FpOf, Fr as FrOf};
 
 use crypto_bigint::{U448, U512};
 
-crypto_bigint::const_monty_params!(
-  FpModulus,
-  U512,
-  "155556ffff39ca9bfcedf2b4f9c0ecf6cb8ac8495d187e8c32ea0103e01090bb626e85bf7c18a0f0cfcb5c6071bad3d2ee63bd076e8d9300a13d118db8bfd2ab",
-  "The base field prime, `p = (u - 1)^2 (u^8 - u^4 + 1) / 3 + u`."
-);
+/// The base field, of a prime of 509 bits.
+pub type Fp = FpOf<Params, { U512::LIMBS }>;
 
-crypto_bigint::const_monty_params!(
-  FrModulus,
-  U448,
-  "000000000100000ffff870ff91ce195db5b6f3ebd1e08c94c9e193b724ed58b907ff7c311a80d7cabc647746ae3ecb627c943998457fe001",
-  "The group order, `r = u^8 - u^4 + 1`."
-);
+/// The scalar field, of an order of 409 bits.
+pub type Fr = FrOf<Params, { U448::LIMBS }, 52>;
 
-impl FpParams<{ U512::LIMBS }> for FpModulus {
-  const BYTES: usize = 64;
-}
-
-impl FrParams<{ U448::LIMBS }> for FrModulus {
-  const MODULUS_HEX: &'static str =
-    "0x100000ffff870ff91ce195db5b6f3ebd1e08c94c9e193b724ed58b907ff7c311a80d7cabc647746ae3ecb627c943998457fe001";
-  /// The least generator of the multiplicative group modulo `r`.
-  const GENERATOR: u64 = 11;
-}
-
-/// The base field.
-pub type Fp = FpOf<FpModulus, { U512::LIMBS }>;
-
-/// The scalar field.
-pub type Fr = FrOf<FrModulus, { U448::LIMBS }, 52>;
+/// The least generator of the multiplicative group of the scalar field.
+pub(super) const SCALAR_GENERATOR: u32 = 11;
 
 /// The seed `u = -2^51 - 2^28 + 2^11 - 1`.
 ///
@@ -131,13 +110,9 @@ pub(super) const SVDW_Z: Fp = Fp::from_be_hex("000000000000000000000000000000000
 /// - Section 6.6.1, "Shallue-van de Woestijne Method", RFC 9380 <https://datatracker.ietf.org/doc/rfc9380>
 pub(super) const SVDW_C3: Fp = Fp::from_be_hex("000000000000600006bffcd68fcb050c04b416dfce2d886b0a077a62958c276c4ed823d44751aa86834ff6b42aef4e2cd136bef9d4af6b67262fa96619dea066");
 
-/// The bytes of an element of the base field.
-pub(super) const BYTES: usize = 64;
-
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::p509::Params;
   use crate::prelude::*;
   use crate::tests::{be_words, exact_div, order_be, wide};
 
@@ -184,11 +159,11 @@ mod tests {
       .iter()
       .map(|(q, _)| words(exact_div(order_less_one, U4096::from(*q))))
       .collect();
-    let is_generator = |g: u64| {
-      let g = Fr::from(g);
+    let is_generator = |g: u32| {
+      let g = Fr::from(u64::from(g));
       g.pow_vartime(words(order_less_one)) == Fr::ONE && parts.iter().all(|part| g.pow_vartime(part) != Fr::ONE)
     };
-    assert!(is_generator(FrModulus::GENERATOR));
-    assert!((2..FrModulus::GENERATOR).all(|g| !is_generator(g)));
+    assert!(is_generator(SCALAR_GENERATOR));
+    assert!((2..SCALAR_GENERATOR).all(|g| !is_generator(g)));
   }
 }

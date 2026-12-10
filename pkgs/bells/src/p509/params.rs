@@ -7,7 +7,7 @@
 //! Parameters and types of BLS24-509.
 
 use super::consts::{self, Fp, Fr};
-use crate::params::{Bls24Params, Twist};
+use crate::params::{BaseField, Bls24Params, Twist};
 use crate::util::Repr;
 
 /// The parameters of BLS24-509.
@@ -19,10 +19,11 @@ impl crate::sealed::Sealed for Params {}
 impl Bls24Params for Params {
   type Fp = Fp;
   type Fr = Fr;
-  type G1Repr = Repr<{ consts::BYTES }>;
-  type G2Repr = Repr<{ 4 * consts::BYTES }>;
+  type G1Repr = Repr<{ Fp::BYTES }>;
+  type G2Repr = Repr<{ 4 * Fp::BYTES }>;
 
   const SEED: i64 = consts::SEED;
+  const SCALAR_GENERATOR: u32 = consts::SCALAR_GENERATOR;
   const TWIST: Twist = Twist::D;
   const B: Fp = consts::B;
   const B_TWIST: [Fp; 4] = consts::B_TWIST;

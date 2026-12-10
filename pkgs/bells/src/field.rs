@@ -7,10 +7,10 @@
 //! Prime fields and quadratic extensions of a BLS24 curve.
 
 use crate::macros::{impl_coefficient_ops, impl_monty_ops};
-use crate::params::{BaseField, ScalarField};
+use crate::params::{BaseField, Bls24Params, ScalarField};
 use crate::util::Repr;
 
-use crypto_bigint::modular::{ConstMontyForm, ConstMontyParams};
+use crypto_bigint::modular::{ConstMontyForm, ConstMontyParams, ConstPrimeMontyParams, FixedMontyParams, PrimeParams};
 use crypto_bigint::Uint;
 use ff::{Field, PrimeField};
 use rand_core::TryRng;
@@ -19,6 +19,7 @@ use zeroize::Zeroize;
 
 use core::fmt::{Debug, Formatter, Result as FmtResult};
 use core::hash::Hash;
+use core::marker::PhantomData;
 use core::ops::{Add, Mul, Neg, Sub};
 
 /// An element of the base field or of one of its extensions.
@@ -220,27 +221,78 @@ fn uint_from_be<const L: usize>(bytes: &[u8]) -> Uint<L> {
   value
 }
 
-/// The modulus of a base field, `3 mod 4`, and its encoding.
-pub trait FpParams<const L: usize>: ConstMontyParams<L> {
-  /// Bytes of an encoded element, `ceil(log2(p) / 8)`.
-  const BYTES: usize;
+/// Returns `a * b`, a product within `L` words.
+const fn mul<const L: usize>(a: &Uint<L>, b: &Uint<L>) -> Uint<L> {
+  a.checked_mul(b).expect_copied("a modulus fits the words of its field")
 }
 
-/// An element of the base field of the modulus `M`, on `L` words.
+/// Returns the group order `r = u^8 - u^4 + 1` of the seed `u`.
+const fn order<const L: usize>(seed: i64) -> Uint<L> {
+  let u = seed.unsigned_abs() as u128;
+  let u2 = Uint::from_u128(u * u);
+  let u4 = mul(&u2, &u2);
+  mul(&u4, &u4).wrapping_sub(&u4).wrapping_add(&Uint::ONE)
+}
+
+/// Returns the prime `p = (u - 1)^2 r / 3 + u` of the seed `u`, which is
+/// `1 mod 3`.
+const fn prime<const L: usize>(seed: i64) -> Uint<L> {
+  let less = seed as i128 - 1;
+  assert!(less % 3 == 0, "the seed is 1 mod 3");
+  let product = mul(&Uint::from_u128((less / 3 * less) as u128), &order(seed));
+  let u = Uint::from_u64(seed.unsigned_abs());
+  if seed < 0 {
+    product.wrapping_sub(&u)
+  } else {
+    product.wrapping_add(&u)
+  }
+}
+
+/// Returns the Montgomery parameters of an odd `modulus`.
+const fn monty<const L: usize>(modulus: Uint<L>) -> FixedMontyParams<L> {
+  FixedMontyParams::new_vartime(modulus.to_odd().expect_copied("a modulus is odd"))
+}
+
+/// The prime `p` of the curve `P`, as the modulus of its base field.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
+pub struct Prime<P>(PhantomData<P>);
+
+impl<P: Bls24Params, const L: usize> ConstMontyParams<L> for Prime<P> {
+  const LIMBS: usize = L;
+  const PARAMS: FixedMontyParams<L> = monty(prime(P::SEED));
+}
+
+/// The group order `r` of the curve `P`, as the modulus of its scalar field.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
+pub struct Order<P>(PhantomData<P>);
+
+impl<P: Bls24Params, const L: usize> ConstMontyParams<L> for Order<P> {
+  const LIMBS: usize = L;
+  const PARAMS: FixedMontyParams<L> = monty(order(P::SEED));
+}
+
+impl<P: Bls24Params, const L: usize> ConstPrimeMontyParams<L> for Order<P> {
+  const PRIME_PARAMS: PrimeParams<L> =
+    PrimeParams::new_vartime(&<Self as ConstMontyParams<L>>::PARAMS, P::SCALAR_GENERATOR);
+}
+
+/// An element of the base field of the curve `P`, on `L` words.
 #[derive(Clone, Copy, Default, Eq, PartialEq)]
-pub struct Fp<M: FpParams<L>, const L: usize>(ConstMontyForm<M, L>);
+pub struct Fp<P: Bls24Params, const L: usize>(ConstMontyForm<Prime<P>, L>);
 
-impl<M: FpParams<L>, const L: usize> Fp<M, L> {
-  const MODULUS: Uint<L> = *M::PARAMS.modulus().as_ref();
-
-  /// The bit length of the modulus.
-  pub(crate) const BITS: usize = Self::MODULUS.bit_width_vartime() as usize;
+impl<P: Bls24Params, const L: usize> Fp<P, L> {
+  /// `p`, which is `3 mod 4`.
+  const MODULUS: Uint<L> = {
+    let p = *<Prime<P> as ConstMontyParams<L>>::PARAMS.modulus().as_ref();
+    assert!(p.as_words()[0] % 4 == 3, "the prime is 3 mod 4");
+    p
+  };
 
   /// `(p - 1) / 2`
   const HALF: Uint<L> = Self::MODULUS.shr_vartime(1);
 
   /// `(p + 1) / 4`
-  const SQRT_EXPONENT: Uint<L> = Self::MODULUS.wrapping_add(&Uint::ONE).shr_vartime(2);
+  const SQRT_EXPONENT: Uint<L> = Self::MODULUS.shr_vartime(2).wrapping_add(&Uint::ONE);
 
   /// Returns the element of a number below `p`, given as `16 * L` hex digits.
   pub(crate) const fn from_be_hex(hex: &str) -> Self {
@@ -255,33 +307,32 @@ impl<M: FpParams<L>, const L: usize> Fp<M, L> {
     self.0.retrieve()
   }
 
-  /// Returns the number big-endian `bytes` are, for at most `M::BYTES` bytes.
+  /// Returns the number big-endian `bytes` are, for at most `BYTES` bytes.
   fn read_short(bytes: &[u8]) -> Self {
     Self(ConstMontyForm::new(&uint_from_be(bytes)))
   }
 }
 
-impl<M: FpParams<L>, const L: usize> Hash for Fp<M, L> {
+impl<P: Bls24Params, const L: usize> Hash for Fp<P, L> {
   fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
     self.to_uint().as_words().hash(state);
   }
 }
 
-impl<M: FpParams<L>, const L: usize> Debug for Fp<M, L> {
+impl<P: Bls24Params, const L: usize> Debug for Fp<P, L> {
   fn fmt(&self, f: &mut Formatter<'_>) -> FmtResult {
     write!(f, "Fp(0x{:x})", self.to_uint())
   }
 }
 
-impl_monty_ops!([M: FpParams<L>, const L: usize] Fp<M, L>);
+impl_monty_ops!([P: Bls24Params, const L: usize] Fp<P, L>);
 
-impl<M: FpParams<L>, const L: usize> Element for Fp<M, L> {
-  const ZERO: Self = Self::from_u64(0);
-  const ONE: Self = Self::from_u64(1);
+impl<P: Bls24Params, const L: usize> Element for Fp<P, L> {
+  const ZERO: Self = Self(ConstMontyForm::ZERO);
+  const ONE: Self = Self(ConstMontyForm::ONE);
 
   fn invert(&self) -> CtOption<Self> {
-    let inverse = self.0.invert();
-    CtOption::new(Self(inverse.unwrap_or(ConstMontyForm::ZERO)), inverse.is_some().into())
+    CtOption::from(self.0.invert()).map(Self)
   }
 
   fn square(&self) -> Self {
@@ -293,8 +344,8 @@ impl<M: FpParams<L>, const L: usize> Element for Fp<M, L> {
   }
 }
 
-impl<M: FpParams<L>, const L: usize> SignedField for Fp<M, L> {
-  const ONE_HALF: Self = Self(ConstMontyForm::new(&Self::HALF.wrapping_add(&Uint::ONE)));
+impl<P: Bls24Params, const L: usize> SignedField for Fp<P, L> {
+  const ONE_HALF: Self = Self(ConstMontyForm::ONE.div_by_2());
 
   /// The power to `(p + 1) / 4`, timed by the public exponent alone.
   fn sqrt(&self) -> CtOption<Self> {
@@ -307,16 +358,23 @@ impl<M: FpParams<L>, const L: usize> SignedField for Fp<M, L> {
   }
 }
 
-impl<M: FpParams<L>, const L: usize> BaseField for Fp<M, L> {
-  const BYTES: usize = M::BYTES;
-  const BITS: usize = Self::BITS;
+impl<P: Bls24Params, const L: usize> BaseField for Fp<P, L> {
+  const BITS: usize = Self::MODULUS.bit_width_vartime() as usize;
+  const BYTES: usize = {
+    let bytes = Self::BITS.div_ceil(8);
+    assert!(
+      8 * bytes - Self::BITS >= 3,
+      "the flags of an encoding fit above the prime"
+    );
+    bytes
+  };
 
   fn small(value: u64) -> Self {
     Self::from_u64(value)
   }
 
   fn from_be_bytes(bytes: &[u8]) -> CtOption<Self> {
-    if bytes.len() != M::BYTES {
+    if bytes.len() != Self::BYTES {
       return CtOption::new(Self::ZERO, Choice::from(0));
     }
     let value = uint_from_be(bytes);
@@ -325,11 +383,11 @@ impl<M: FpParams<L>, const L: usize> BaseField for Fp<M, L> {
 
   fn write_be_bytes(&self, out: &mut [u8]) {
     let encoded = self.to_uint().to_be_bytes();
-    out.copy_from_slice(&encoded.as_ref()[Uint::<L>::BYTES - M::BYTES..]);
+    out.copy_from_slice(&encoded.as_ref()[Uint::<L>::BYTES - Self::BYTES..]);
   }
 
   fn from_be_bytes_reduced(bytes: &[u8]) -> Self {
-    let chunk_len = M::BYTES;
+    let chunk_len = Self::BYTES;
     let shift = Self::from_u64(256).pow_vartime(&[chunk_len as u64]);
     let (first, rest) = bytes.split_at(bytes.len() % chunk_len);
     rest.chunks(chunk_len).fold(Self::read_short(first), |acc, chunk| {
@@ -342,114 +400,108 @@ impl<M: FpParams<L>, const L: usize> BaseField for Fp<M, L> {
   }
 }
 
-/// The group order of a curve and what `ff` needs of it.
-pub trait FrParams<const L: usize>: ConstMontyParams<L> {
-  /// The order as `0x`-prefixed big-endian hex.
-  const MODULUS_HEX: &'static str;
-  /// A generator of the multiplicative group, a quadratic non-residue.
-  const GENERATOR: u64;
-}
-
-/// A scalar modulo the group order `M`, on `L` words, encoded in `N` bytes.
+/// A scalar of the curve `P`, on `L` words, encoded in `N` bytes.
 ///
 /// Scalars may be secret keys or shares. Every operation runs in constant
 /// time, equality included, and `Debug` prints nothing of the value.
 #[derive(Clone, Copy, Default)]
-pub struct Fr<M: FrParams<L>, const L: usize, const N: usize>(ConstMontyForm<M, L>);
+pub struct Fr<P: Bls24Params, const L: usize, const N: usize>(ConstMontyForm<Order<P>, L>);
 
-impl<M: FrParams<L>, const L: usize, const N: usize> Fr<M, L, N> {
-  const MODULUS: Uint<L> = *M::PARAMS.modulus().as_ref();
-
-  /// The 2-adicity `s` of `r - 1`.
-  const TWO_ADICITY: u32 = {
-    let s = Self::MODULUS.wrapping_sub(&Uint::ONE).trailing_zeros_vartime();
-    assert!(s < 64, "the 2-adicity of r - 1 fits one word");
+impl<P: Bls24Params, const L: usize, const N: usize> Fr<P, L, N> {
+  /// `r`, of `N` bytes.
+  const ORDER: Uint<L> = {
+    let r = *<Order<P> as ConstMontyParams<L>>::PARAMS.modulus().as_ref();
     assert!(
-      Self::MODULUS.bit_width_vartime() <= 512,
-      "the order has at most 512 bits"
+      r.bit_width_vartime().div_ceil(8) as usize == N,
+      "a scalar takes `N` bytes"
     );
-    s
+    r
   };
 
-  /// `t` of `r - 1 = 2^s * t`.
-  const T: Uint<L> = Self::MODULUS.wrapping_sub(&Uint::ONE).shr_vartime(Self::TWO_ADICITY);
-
-  /// `(t - 1) / 2`
-  const T_MINUS_ONE_HALF: Uint<L> = Self::T.wrapping_sub(&Uint::ONE).shr_vartime(1);
+  /// `0x` and the big-endian hex digits of `r`, padded to 128 digits.
+  const ORDER_HEX: [u8; 130] = {
+    let (mut hex, bytes) = ([b'0'; 130], Self::ORDER.to_be_bytes());
+    let bytes = bytes.as_slice();
+    hex[1] = b'x';
+    let mut i = 0;
+    while i < bytes.len() {
+      let at = 130 - 2 * (bytes.len() - i);
+      hex[at] = b"0123456789abcdef"[(bytes[i] >> 4) as usize];
+      hex[at + 1] = b"0123456789abcdef"[(bytes[i] & 0xf) as usize];
+      i += 1;
+    }
+    hex
+  };
 
   /// `r - 2`
-  const INVERSE_EXPONENT: Uint<L> = Self::MODULUS.wrapping_sub(&Uint::from_u64(2));
+  const INVERSE_EXPONENT: Uint<L> = Self::ORDER.wrapping_sub(&Uint::from_u64(2));
+
+  /// `2^s` for the 2-adicity `s` of `r - 1`, below `2^64`.
+  const TWO_POWER: crypto_bigint::U64 = Uint::ONE.shl_vartime(<Self as PrimeField>::S);
 
   /// The generator in Montgomery form.
-  const GENERATOR_FORM: ConstMontyForm<M, L> = ConstMontyForm::new(&Uint::from_u64(M::GENERATOR));
+  const GENERATOR: ConstMontyForm<Order<P>, L> = ConstMontyForm::new(&Uint::from_u32(P::SCALAR_GENERATOR));
 
-  /// A root of unity of order `2^S`, in Montgomery form.
-  const ROOT_FORM: ConstMontyForm<M, L> = Self::GENERATOR_FORM.pow_vartime(&Self::T);
-
-  const fn from_uint(value: &Uint<L>) -> Self {
-    Self(ConstMontyForm::new(value))
-  }
-
-  const fn to_uint(self) -> Uint<L> {
-    self.0.retrieve()
-  }
+  /// A root of unity of order `2^s`, in Montgomery form.
+  const ROOT: ConstMontyForm<Order<P>, L> =
+    Self::GENERATOR.pow_vartime(<Order<P> as ConstPrimeMontyParams<L>>::PRIME_PARAMS.t().as_ref());
 
   /// Returns the number big-endian `bytes` are, for at most `N` bytes.
   fn read_short(bytes: &[u8]) -> Self {
     let mut value = uint_from_be(bytes);
-    let scalar = Self::from_uint(&value);
+    let scalar = Self(ConstMontyForm::new(&value));
     value.zeroize();
     scalar
   }
 }
 
-impl<M: FrParams<L>, const L: usize, const N: usize> Debug for Fr<M, L, N> {
+impl<P: Bls24Params, const L: usize, const N: usize> Debug for Fr<P, L, N> {
   fn fmt(&self, f: &mut Formatter<'_>) -> FmtResult {
     f.write_str("Fr(..)")
   }
 }
 
-impl<M: FrParams<L>, const L: usize, const N: usize> PartialEq for Fr<M, L, N> {
+impl<P: Bls24Params, const L: usize, const N: usize> PartialEq for Fr<P, L, N> {
   fn eq(&self, other: &Self) -> bool {
     self.ct_eq(other).into()
   }
 }
 
-impl<M: FrParams<L>, const L: usize, const N: usize> Eq for Fr<M, L, N> {}
+impl<P: Bls24Params, const L: usize, const N: usize> Eq for Fr<P, L, N> {}
 
-impl<M: FrParams<L>, const L: usize, const N: usize> Zeroize for Fr<M, L, N> {
+impl<P: Bls24Params, const L: usize, const N: usize> Zeroize for Fr<P, L, N> {
   fn zeroize(&mut self) {
     self.0.zeroize();
   }
 }
 
-impl<M: FrParams<L>, const L: usize, const N: usize> From<u64> for Fr<M, L, N> {
+impl<P: Bls24Params, const L: usize, const N: usize> From<u64> for Fr<P, L, N> {
   fn from(value: u64) -> Self {
-    Self::from_uint(&Uint::from_u64(value))
+    Self(ConstMontyForm::new(&Uint::from_u64(value)))
   }
 }
 
-impl_monty_ops!([M: FrParams<L>, const L: usize, const N: usize] Fr<M, L, N>);
+impl_monty_ops!([P: Bls24Params, const L: usize, const N: usize] Fr<P, L, N>);
 
 crate::util::impl_ref_ops!(
-  [M: FrParams<L>, const L: usize, const N: usize] Fr<M, L, N>:
+  [P: Bls24Params, const L: usize, const N: usize] Fr<P, L, N>:
   Add add AddAssign add_assign,
   Sub sub SubAssign sub_assign,
   Mul mul MulAssign mul_assign,
 );
 crate::util::impl_folds!(
-  [M: FrParams<L>, const L: usize, const N: usize] Fr<M, L, N>:
+  [P: Bls24Params, const L: usize, const N: usize] Fr<P, L, N>:
   Sum sum Add add <Self as Field>::ZERO,
   Product product Mul mul <Self as Field>::ONE,
 );
 
-impl<M: FrParams<L>, const L: usize, const N: usize> Field for Fr<M, L, N> {
+impl<P: Bls24Params, const L: usize, const N: usize> Field for Fr<P, L, N> {
   const ZERO: Self = Self(ConstMontyForm::ZERO);
   const ONE: Self = Self(ConstMontyForm::ONE);
 
   fn try_random<R: TryRng + ?Sized>(rng: &mut R) -> Result<Self, R::Error> {
-    const { assert!(N + 16 <= 512, "a wide scalar fits 512 bytes") };
-    let mut wide = [0u8; 512];
+    const { assert!(N <= 64, "a wide scalar fits 80 bytes") };
+    let mut wide = [0u8; 80];
     let wide = &mut wide[..N + 16];
     rng.try_fill_bytes(wide)?;
     let scalar = Self::from_be_bytes_reduced(wide);
@@ -476,30 +528,25 @@ impl<M: FrParams<L>, const L: usize, const N: usize> Field for Fr<M, L, N> {
   }
 
   fn sqrt(&self) -> CtOption<Self> {
-    let mut words = [0u64; 8];
-    let bytes = Self::T_MINUS_ONE_HALF.to_le_bytes();
-    for (word, chunk) in words.iter_mut().zip(bytes.as_ref().chunks(8)) {
-      let mut buf = [0u8; 8];
-      buf[..chunk.len()].copy_from_slice(chunk);
-      *word = u64::from_le_bytes(buf);
-    }
-    ff::helpers::sqrt_tonelli_shanks(self, words)
+    CtOption::from(self.0.sqrt()).map(Self)
   }
 }
 
-impl<M: FrParams<L>, const L: usize, const N: usize> PrimeField for Fr<M, L, N> {
+impl<P: Bls24Params, const L: usize, const N: usize> PrimeField for Fr<P, L, N> {
   type Repr = Repr<N>;
 
-  const MODULUS: &'static str = M::MODULUS_HEX;
-  const NUM_BITS: u32 = Self::MODULUS.bit_width_vartime();
+  const MODULUS: &'static str = match core::str::from_utf8(&Self::ORDER_HEX) {
+    Ok(hex) => hex,
+    Err(_) => panic!("hex digits are text"),
+  };
+  const NUM_BITS: u32 = Self::ORDER.bit_width_vartime();
   const CAPACITY: u32 = Self::NUM_BITS - 1;
-  const TWO_INV: Self = Self::from_uint(&Self::MODULUS.wrapping_add(&Uint::ONE).shr_vartime(1));
-  const MULTIPLICATIVE_GENERATOR: Self = Self(Self::GENERATOR_FORM);
-  const S: u32 = Self::TWO_ADICITY;
-  const ROOT_OF_UNITY: Self = Self(Self::ROOT_FORM);
-  const ROOT_OF_UNITY_INV: Self =
-    Self(Self::ROOT_FORM.pow_vartime(&Uint::<1>::ONE.shl_vartime(Self::TWO_ADICITY).wrapping_sub(&Uint::ONE)));
-  const DELTA: Self = Self(Self::GENERATOR_FORM.pow_vartime(&Uint::<1>::ONE.shl_vartime(Self::TWO_ADICITY)));
+  const TWO_INV: Self = Self(ConstMontyForm::ONE.div_by_2());
+  const MULTIPLICATIVE_GENERATOR: Self = Self(Self::GENERATOR);
+  const S: u32 = <Order<P> as ConstPrimeMontyParams<L>>::PRIME_PARAMS.s().get();
+  const ROOT_OF_UNITY: Self = Self(Self::ROOT);
+  const ROOT_OF_UNITY_INV: Self = Self(Self::ROOT.pow_vartime(&Self::TWO_POWER.wrapping_sub(&Uint::ONE)));
+  const DELTA: Self = Self(Self::GENERATOR.pow_vartime(&Self::TWO_POWER));
 
   /// Reads `N` big-endian bytes, the scalar serialization.
   ///
@@ -510,7 +557,7 @@ impl<M: FrParams<L>, const L: usize, const N: usize> PrimeField for Fr<M, L, N> 
   ///   <https://datatracker.ietf.org/doc/draft-irtf-cfrg-pairing-friendly-curves/16/>
   fn from_repr(repr: Self::Repr) -> CtOption<Self> {
     let mut value = uint_from_be(&repr.0);
-    let scalar = CtOption::new(Self::from_uint(&value), Self::MODULUS.ct_gt(&value));
+    let scalar = CtOption::new(Self(ConstMontyForm::new(&value)), Self::ORDER.ct_gt(&value));
     value.zeroize();
     scalar
   }
@@ -522,11 +569,11 @@ impl<M: FrParams<L>, const L: usize, const N: usize> PrimeField for Fr<M, L, N> 
   }
 
   fn is_odd(&self) -> Choice {
-    self.to_uint().is_odd().into()
+    self.0.retrieve().is_odd().into()
   }
 }
 
-impl<M: FrParams<L>, const L: usize, const N: usize> ScalarField for Fr<M, L, N> {
+impl<P: Bls24Params, const L: usize, const N: usize> ScalarField for Fr<P, L, N> {
   const BYTES: usize = N;
 
   fn from_be_bytes_reduced(bytes: &[u8]) -> Self {
@@ -545,7 +592,7 @@ impl<M: FrParams<L>, const L: usize, const N: usize> ScalarField for Fr<M, L, N>
   }
 
   fn write_be_bytes(&self, out: &mut [u8]) {
-    let mut value = self.to_uint();
+    let mut value = self.0.retrieve();
     let mut encoded = value.to_be_bytes();
     out.copy_from_slice(&encoded.as_ref()[Uint::<L>::BYTES - N..]);
     encoded.zeroize();
@@ -679,10 +726,8 @@ mod tests {
     assert_eq!((-P::Fr::ONE).to_repr().as_ref(), below.as_slice());
     assert_eq!(P::Fr::from_be_bytes_reduced(&r), P::Fr::ZERO);
     let hex: String = r.iter().map(|byte| alloc::format!("{byte:02x}")).collect();
-    assert_eq!(
-      <P::Fr as PrimeField>::MODULUS,
-      alloc::format!("0x{}", hex.trim_start_matches('0'))
-    );
+    let digits = <P::Fr as PrimeField>::MODULUS.strip_prefix("0x").unwrap();
+    assert_eq!(digits.trim_start_matches('0'), hex.trim_start_matches('0'));
     let mut wide = vec![0u8; 2 * P::Fr::BYTES + 5];
     wide[0] = 3;
     let expected = P::Fr::from(3) * P::Fr::from(256).pow_vartime([wide.len() as u64 - 1]);
