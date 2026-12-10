@@ -9,7 +9,7 @@
 use crate::curve::Projective;
 use crate::encoding::lift_x;
 use crate::field::{Element, SignedField};
-use crate::group::{G2Curve, G1, G2};
+use crate::group::{G2Curve, Point, G1, G2};
 use crate::h2c::hash_to_field;
 use crate::pairing::{final_exponentiation, miller_loop};
 use crate::params::{BaseField, Bls24Params, ScalarField};
@@ -182,8 +182,8 @@ impl Multiple {
     let fp = |hex: &String| P::Fp::from_be_bytes(&vec_from_hex(hex)).unwrap();
     let fp4 = |hexes: &[String; 4]| Fp4::<P>::from_coefficients(hexes.each_ref().map(fp));
     (
-      G1(Projective::from_affine(fp(&self.g1[0]), fp(&self.g1[1]))),
-      G2(Projective::from_affine(fp4(&self.g2[0]), fp4(&self.g2[1]))),
+      Point(Projective::from_affine(fp(&self.g1[0]), fp(&self.g1[1]))),
+      Point(Projective::from_affine(fp4(&self.g2[0]), fp4(&self.g2[1]))),
     )
   }
 }

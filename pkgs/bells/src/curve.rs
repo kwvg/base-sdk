@@ -8,7 +8,7 @@
 
 use crate::field::{Element, SignedField};
 use crate::macros::impl_coefficient_ops;
-use crate::params::{naf, ScalarField};
+use crate::params::{naf, Repr, ScalarField};
 
 use ff::PrimeField;
 use subtle::{Choice, ConditionallySelectable, ConstantTimeEq};
@@ -24,8 +24,14 @@ pub trait CurveSpec: 'static + Copy + Debug + Default + Eq + core::hash::Hash + 
   /// The field of the scalars, of order `r`.
   type Scalar: ScalarField;
 
+  /// The compressed encoding of a point.
+  type Repr: Repr;
+
   /// `b` of the curve.
   const B: Self::Base;
+
+  /// The generator of the group of order `r`.
+  const GENERATOR: Projective<Self>;
 
   /// Whether a point of the curve is in the group of order `r`. Its input is
   /// public.
@@ -272,8 +278,8 @@ mod tests {
       assert_eq!(point.mul_ct(&C::Scalar::from_be_bytes_reduced(&above)), point);
     }
     let order = order_be::<P>();
-    check(G1Curve::<P>::generator(), &order);
-    check(G2Curve::<P>::generator(), &order);
+    check(G1Curve::<P>::GENERATOR, &order);
+    check(G2Curve::<P>::GENERATOR, &order);
   }
 
   per_curve!(scalar_multiples, assert_scalar_multiples);

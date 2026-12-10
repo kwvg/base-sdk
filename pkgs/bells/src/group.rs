@@ -8,27 +8,26 @@
 
 use crate::curve::{CurveSpec, Projective};
 use crate::encoding;
-use crate::macros::impl_group;
+use crate::error::Error;
+use crate::field::Fr;
 use crate::params::{BaseField, Bls24Params, Twist};
 use crate::tower::{frobenius_w_powers, Fp4};
 
-use subtle::{Choice, ConditionallySelectable, ConstantTimeEq};
+use ff::Field;
+use group::prime::PrimeGroup;
+use group::{Group, GroupEncoding};
+use rand_core::TryRng;
+use subtle::{Choice, ConditionallySelectable, ConstantTimeEq, CtOption};
 
 use core::fmt::{Debug, Formatter, Result as FmtResult};
 use core::marker::PhantomData;
-use core::ops::{Add, Neg};
+use core::ops::{Add, Mul, MulAssign, Neg};
 
 /// The curve over the base field of `P`.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub struct G1Curve<P>(PhantomData<P>);
 
 impl<P: Bls24Params> G1Curve<P> {
-  /// The generator.
-  pub(crate) fn generator() -> Projective<Self> {
-    let [x, y] = P::G1_GENERATOR;
-    Projective::from_affine(x, y)
-  }
-
   /// `clear_cofactor` for `h_eff = 1 - u`.
   ///
   /// # References
@@ -42,8 +41,10 @@ impl<P: Bls24Params> G1Curve<P> {
 impl<P: Bls24Params> CurveSpec for G1Curve<P> {
   type Base = P::Fp;
   type Scalar = P::Fr;
+  type Repr = P::G1Repr;
 
   const B: P::Fp = P::Fp::B;
+  const GENERATOR: Projective<Self> = Projective::from_affine(P::G1_GENERATOR[0], P::G1_GENERATOR[1]);
 
   /// Whether `u^4 * point` is `(BETA * x, -y)`.
   fn is_torsion_free(point: &Projective<Self>) -> bool {
@@ -63,12 +64,6 @@ impl<P: Bls24Params> CurveSpec for G1Curve<P> {
 pub struct G2Curve<P>(PhantomData<P>);
 
 impl<P: Bls24Params> G2Curve<P> {
-  /// The generator.
-  pub(crate) fn generator() -> Projective<Self> {
-    let [x, y] = P::G2_GENERATOR;
-    Projective::from_affine(Fp4::from_coefficients(x), Fp4::from_coefficients(y))
-  }
-
   /// Returns the image of a point under the map that is the power to `p` on
   /// the curve over `Fp24`.
   pub(crate) fn psi(point: &Projective<Self>) -> Projective<Self> {
@@ -93,8 +88,13 @@ impl<P: Bls24Params> G2Curve<P> {
 impl<P: Bls24Params> CurveSpec for G2Curve<P> {
   type Base = Fp4<P>;
   type Scalar = P::Fr;
+  type Repr = P::G2Repr;
 
   const B: Fp4<P> = Fp4::from_coefficients(P::Fp::TWIST_B);
+  const GENERATOR: Projective<Self> = Projective::from_affine(
+    Fp4::from_coefficients(P::G2_GENERATOR[0]),
+    Fp4::from_coefficients(P::G2_GENERATOR[1]),
+  );
 
   /// Whether `psi(point)` is `u * point`.
   fn is_torsion_free(point: &Projective<Self>) -> bool {
@@ -102,19 +102,178 @@ impl<P: Bls24Params> CurveSpec for G2Curve<P> {
   }
 }
 
-impl_group!(
-  /// A point of G1, the group of order `r` over the base field.
-  G1,
-  G1Curve,
-  G1Repr
-);
+/// A point of the group of order `r` of the curve `C`, or the point at
+/// infinity.
+#[derive(Clone, Copy, Default, Eq, Hash, PartialEq)]
+pub struct Point<C: CurveSpec>(pub(crate) Projective<C>);
 
-impl_group!(
-  /// A point of G2, the group of order `r` over `Fp4`.
-  G2,
-  G2Curve,
-  G2Repr
-);
+/// A point of G1, the group of order `r` over the base field.
+pub type G1<P> = Point<G1Curve<P>>;
+
+/// A point of G2, the group of order `r` over `Fp4`.
+pub type G2<P> = Point<G2Curve<P>>;
+
+impl<C: CurveSpec> Point<C> {
+  /// Reads a compressed point of the group or the point at infinity.
+  ///
+  /// # Errors
+  ///
+  /// Returns `InvalidMetadata`, `NotCompressed` or `InfinityNotZero` for
+  /// bad metadata bits and `CoordinateNotBelowModulus` for a coefficient
+  /// that reaches `p`.
+  ///
+  /// Returns `NotOnCurve` for the abscissa of no point and `NotInSubgroup`
+  /// for a point outside the group.
+  pub fn decode(bytes: &C::Repr) -> Result<Self, Error> {
+    encoding::decode::<C>(bytes.as_ref()).map(Self)
+  }
+
+  /// The point at infinity.
+  pub fn infinity() -> Self {
+    Self(Projective::IDENTITY)
+  }
+
+  /// The generator of the group.
+  pub fn base_point() -> Self {
+    Self(C::GENERATOR)
+  }
+
+  /// Whether this is the point at infinity.
+  pub fn is_infinity(&self) -> bool {
+    self.0.is_identity().into()
+  }
+
+  /// Returns the point times a scalar, in constant time.
+  pub fn times(&self, scalar: &C::Scalar) -> Self {
+    Self(self.0.mul_ct(scalar))
+  }
+
+  /// Writes the point, compressed.
+  pub fn encode(&self) -> C::Repr {
+    let mut repr = C::Repr::default();
+    encoding::encode(&self.0, repr.as_mut());
+    repr
+  }
+}
+
+impl<C: CurveSpec> Debug for Point<C> {
+  fn fmt(&self, f: &mut Formatter<'_>) -> FmtResult {
+    write!(f, "Point({:x?})", self.encode().as_ref())
+  }
+}
+
+impl<C: CurveSpec> Add for Point<C> {
+  type Output = Self;
+
+  fn add(self, rhs: Self) -> Self {
+    Self(self.0.add(&rhs.0))
+  }
+}
+
+impl<C: CurveSpec> Neg for Point<C> {
+  type Output = Self;
+
+  fn neg(self) -> Self {
+    Self(self.0.neg())
+  }
+}
+
+crate::util::impl_group_ops!([C: CurveSpec] Point<C>, Self(Projective::IDENTITY));
+
+impl<C: CurveSpec> ConditionallySelectable for Point<C> {
+  fn conditional_select(a: &Self, b: &Self, choice: Choice) -> Self {
+    Self(Projective::conditional_select(&a.0, &b.0, choice))
+  }
+}
+
+impl<C: CurveSpec> ConstantTimeEq for Point<C> {
+  fn ct_eq(&self, other: &Self) -> Choice {
+    self.0.ct_eq(&other.0)
+  }
+}
+
+/// Implements the product of a point with a scalar, held or borrowed. The
+/// scalar is named by its type, as two impls over `C::Scalar` would overlap.
+macro_rules! impl_scalar_mul {
+  ([$($lt:lifetime)?] $rhs:ty) => {
+    impl<$($lt,)? C, P, const L: usize, const N: usize> Mul<$rhs> for Point<C>
+    where
+      C: CurveSpec<Scalar = Fr<P, L, N>>,
+      P: Bls24Params,
+    {
+      type Output = Self;
+
+      fn mul(self, rhs: $rhs) -> Self {
+        self.times(::core::borrow::Borrow::borrow(&rhs))
+      }
+    }
+
+    impl<$($lt,)? C, P, const L: usize, const N: usize> MulAssign<$rhs> for Point<C>
+    where
+      C: CurveSpec<Scalar = Fr<P, L, N>>,
+      P: Bls24Params,
+    {
+      fn mul_assign(&mut self, rhs: $rhs) {
+        *self = *self * rhs;
+      }
+    }
+  };
+}
+
+impl_scalar_mul!([] Fr<P, L, N>);
+impl_scalar_mul!(['a] &'a Fr<P, L, N>);
+
+impl<C, P, const L: usize, const N: usize> Group for Point<C>
+where
+  C: CurveSpec<Scalar = Fr<P, L, N>>,
+  P: Bls24Params,
+{
+  type Scalar = Fr<P, L, N>;
+
+  fn try_random<R: TryRng + ?Sized>(rng: &mut R) -> Result<Self, R::Error> {
+    Ok(Self::base_point() * Fr::try_random(rng)?)
+  }
+
+  fn identity() -> Self {
+    Self::infinity()
+  }
+
+  fn generator() -> Self {
+    Self::base_point()
+  }
+
+  fn is_identity(&self) -> Choice {
+    self.0.is_identity()
+  }
+
+  fn double(&self) -> Self {
+    Self(self.0.double())
+  }
+}
+
+impl<C: CurveSpec> GroupEncoding for Point<C> {
+  type Repr = C::Repr;
+
+  fn from_bytes(bytes: &Self::Repr) -> CtOption<Self> {
+    let point = Self::decode(bytes);
+    CtOption::new(point.unwrap_or_default(), u8::from(point.is_ok()).into())
+  }
+
+  fn from_bytes_unchecked(bytes: &Self::Repr) -> CtOption<Self> {
+    Self::from_bytes(bytes)
+  }
+
+  fn to_bytes(&self) -> Self::Repr {
+    self.encode()
+  }
+}
+
+impl<C, P, const L: usize, const N: usize> PrimeGroup for Point<C>
+where
+  C: CurveSpec<Scalar = Fr<P, L, N>>,
+  P: Bls24Params,
+{
+}
 
 #[cfg(test)]
 #[expect(clippy::unwrap_used, reason = "test code")]
@@ -190,11 +349,11 @@ mod tests {
     let in_fp4 = |x| Fp4::<P>::from_coefficients([small::<P>(x), P::Fp::ZERO, P::Fp::ZERO, P::Fp::ZERO]);
     assert_eq!(
       least::<G1Curve<P>>(g1_cofactor::<P>(), larger, small::<P>),
-      G1Curve::<P>::generator()
+      G1Curve::<P>::GENERATOR
     );
     assert_eq!(
       least::<G2Curve<P>>(g2_cofactor::<P>(), larger, in_fp4),
-      G2Curve::<P>::generator()
+      G2Curve::<P>::GENERATOR
     );
   }
 
@@ -213,10 +372,10 @@ mod tests {
   /// them.
   fn assert_subgroup_checks<P: Bls24Params>() {
     let r = order_be::<P>();
-    let g1 = G1Curve::<P>::generator();
+    let g1 = G1Curve::<P>::GENERATOR;
     assert!(bool::from(g1.is_on_curve()) && bool::from(g1.mul_vartime_be(&r).is_identity()));
     assert!(G1Curve::<P>::is_torsion_free(&g1));
-    let g2 = G2Curve::<P>::generator();
+    let g2 = G2Curve::<P>::GENERATOR;
     assert!(bool::from(g2.is_on_curve()) && bool::from(g2.mul_vartime_be(&r).is_identity()));
     assert!(G2Curve::<P>::is_torsion_free(&g2));
     assert!(G1Curve::<P>::is_torsion_free(&Projective::IDENTITY));
@@ -253,7 +412,7 @@ mod tests {
       let sum = psi2.add(&trace.neg()).add(&point.mul_vartime_be(&p));
       assert!(bool::from(sum.is_identity()));
     }
-    let g2 = G2Curve::<P>::generator();
+    let g2 = G2Curve::<P>::GENERATOR;
     assert_eq!(G2Curve::<P>::psi(&g2), g2.mul_vartime(P::SEED));
   }
 

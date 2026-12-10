@@ -193,8 +193,8 @@ mod tests {
   /// Encodings of points of G1 and G2, with one fault at a time.
   fn assert_encodings<P: Bls24Params>() {
     let p = modulus_be::<P>();
-    check_curve(G1Curve::<P>::generator(), &p);
-    check_curve(G2Curve::<P>::generator(), &p);
+    check_curve(G1Curve::<P>::GENERATOR, &p);
+    check_curve(G2Curve::<P>::GENERATOR, &p);
     for point in sample_twist_points::<P>(2) {
       let bytes = encoded(&point);
       assert_eq!(decode::<G2Curve<P>>(&bytes), Err(Error::NotInSubgroup));
@@ -222,8 +222,8 @@ mod tests {
         }
       }
     }
-    check(G1Curve::<P>::generator());
-    check(G2Curve::<P>::generator());
+    check(G1Curve::<P>::GENERATOR);
+    check(G2Curve::<P>::GENERATOR);
   }
 
   per_curve!(decoding_is_canonical, assert_decoding_is_canonical);

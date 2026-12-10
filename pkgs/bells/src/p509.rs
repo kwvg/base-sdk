@@ -100,8 +100,6 @@ impl Bls24Params for Params {
   type KeyHash = sha2::Sha512;
 }
 
-crate::macros::impl_group_traits!(Params);
-
 /// A point of G1 of BLS24-509.
 pub type B24509G1 = crate::group::G1<Params>;
 /// A point of G2 of BLS24-509.

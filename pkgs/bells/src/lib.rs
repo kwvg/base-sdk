@@ -52,7 +52,7 @@ cfg_if::cfg_if! {
     pub mod scheme;
 
     pub use error::Error;
-    pub use group::{G1, G2};
+    pub use group::{Point, G1, G2};
     pub use params::{Bls24Params, Twist};
   }
 }

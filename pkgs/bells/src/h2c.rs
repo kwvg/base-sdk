@@ -8,7 +8,7 @@
 
 use crate::curve::Projective;
 use crate::field::Element;
-use crate::group::{G1Curve, G1};
+use crate::group::{G1Curve, Point, G1};
 use crate::params::{BaseField, Bls24Params, Svdw};
 use crate::prelude::*;
 
@@ -118,7 +118,7 @@ pub(crate) fn map_to_curve<P: Bls24Params>(u: P::Fp) -> Projective<G1Curve<P>> {
 pub(crate) fn hash_to_g1<P: Bls24Params>(message: &[u8], dst: &[u8]) -> G1<P> {
   let [u0, u1] = hash_to_field::<P>(message, dst);
   let sum = map_to_curve::<P>(u0).add(&map_to_curve::<P>(u1));
-  G1(G1Curve::<P>::clear_cofactor(&sum))
+  Point(G1Curve::<P>::clear_cofactor(&sum))
 }
 
 #[cfg(test)]
