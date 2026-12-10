@@ -99,11 +99,6 @@ impl<P: Bls24Params> Fp12<P> {
     Self::new(self.c2.mul_by_v(), self.c0, self.c1)
   }
 
-  /// Returns the product with an element of `Fp4`.
-  pub(crate) fn mul_by_fp4(&self, factor: Fp4<P>) -> Self {
-    Self::new(self.c0 * factor, self.c1 * factor, self.c2 * factor)
-  }
-
   /// Returns the product with `b0 + b1 * s`.
   pub(crate) fn mul_by_01(&self, b0: Fp4<P>, b1: Fp4<P>) -> Self {
     let v0 = self.c0 * b0;
@@ -140,7 +135,9 @@ impl<P: Bls24Params> Element for Fp12<P> {
     let t1 = self.c2.square().mul_by_v() - self.c0 * self.c1;
     let t2 = self.c1.square() - self.c0 * self.c2;
     let norm = self.c0 * t0 + (self.c2 * t1 + self.c1 * t2).mul_by_v();
-    norm.invert().map(|inverse| Self::new(t0, t1, t2).mul_by_fp4(inverse))
+    norm
+      .invert()
+      .map(|inverse| Self::new(t0 * inverse, t1 * inverse, t2 * inverse))
   }
 }
 
@@ -322,7 +319,6 @@ mod tests {
       let line = Fp24::from_coefficients([a, b, c, g.c0.c0, zero, zero]);
       assert_eq!(f.mul_by_line([a, b, c, g.c0.c0]), f * line);
       assert_eq!(f.c0.mul_by_01(a, b), f.c0 * Fp12::new(a, b, zero));
-      assert_eq!(f.c0.mul_by_fp4(a), f.c0 * Fp12::new(a, zero, zero));
       assert_eq!(f.c0.mul_by_s(), f.c0 * Fp12::new(zero, Fp4::ONE, zero));
       assert_eq!(a.mul_by_v(), a * Fp4::new(Fp2::ZERO, Fp2::ONE));
       let k = b.c0.c0;
