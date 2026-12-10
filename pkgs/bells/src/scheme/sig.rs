@@ -150,7 +150,7 @@ mod tests {
   use crate::p509::{Fr, Params};
   use crate::params::ScalarField;
   use crate::scheme::SecretKey;
-  use crate::tests::{key, TestRng};
+  use crate::tests::{key, per_curve, TestRng};
   use crate::util::Repr;
 
   use dash_dev::{arr_from_hex, vec_from_hex, Corpus};
@@ -216,11 +216,7 @@ mod tests {
     assert_eq!(difference.aggregate_verify(&[b"a", b"b"], &[refs[0], &negated]), Ok(()));
   }
 
-  #[rstest]
-  #[case::p509(assert_aggregates::<Params>)]
-  fn aggregates(#[case] assertion: fn()) {
-    assertion();
-  }
+  per_curve!(aggregates, assert_aggregates);
 
   /// Shares of a secret key polynomial sign, and their signatures recover that
   /// of the constant coefficient from any `threshold` of them.
@@ -280,11 +276,7 @@ mod tests {
     );
   }
 
-  #[rstest]
-  #[case::p509(assert_threshold_shares::<Params>)]
-  fn threshold_shares(#[case] assertion: fn()) {
-    assertion();
-  }
+  per_curve!(threshold_shares, assert_threshold_shares);
 
   #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
   struct AggregateVector {

@@ -184,7 +184,9 @@ mod tests {
   use super::*;
   use crate::p509::{Fp, Fr, Params};
   use crate::params::{BaseField, ScalarField};
-  use crate::tests::{be_words, kamel_g2, modulus_be, order_be, sample_fp24, seed_plus, wide, KamelMultiple, TestRng};
+  use crate::tests::{
+    be_words, kamel_g2, modulus_be, order_be, per_curve, sample_fp24, seed_plus, wide, KamelMultiple, TestRng,
+  };
 
   use crypto_bigint::U4096;
   use dash_dev::{vec_from_hex, Corpus};
@@ -219,11 +221,7 @@ mod tests {
     }
   }
 
-  #[rstest]
-  #[case::p509(assert_final_exponent::<Params>)]
-  fn final_exponent(#[case] assertion: fn()) {
-    assertion();
-  }
+  per_curve!(final_exponent, assert_final_exponent);
 
   /// The pairing is bilinear and not degenerate, products of pairings multiply
   /// their Miller functions, and a point at infinity pairs to one.
@@ -266,11 +264,7 @@ mod tests {
     assert!(pairing_product_is_one(&[(G1::identity(), g2), (g1, G2::identity())]));
   }
 
-  #[rstest]
-  #[case::p509(assert_bilinearity::<Params>)]
-  fn bilinearity(#[case] assertion: fn()) {
-    assertion();
-  }
+  per_curve!(bilinearity, assert_bilinearity);
 
   #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
   struct PairingVector {

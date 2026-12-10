@@ -44,10 +44,7 @@ pub(crate) fn map_to_curve<P: Bls24Params>(u: P::Fp) -> Projective<G1Curve<P>> {
 #[expect(clippy::unwrap_used, reason = "test code")]
 mod tests {
   use super::*;
-  use crate::p509::Params;
-  use crate::tests::sample_fp;
-
-  use rstest::rstest;
+  use crate::tests::{per_curve, sample_fp};
 
   /// `Z` of the search of RFC 9380, appendix H.1, for `A = 0`.
   fn find_z<P: Bls24Params>() -> P::Fp {
@@ -89,9 +86,5 @@ mod tests {
     }
   }
 
-  #[rstest]
-  #[case::p509(assert_svdw::<Params>)]
-  fn svdw(#[case] assertion: fn()) {
-    assertion();
-  }
+  per_curve!(svdw, assert_svdw);
 }

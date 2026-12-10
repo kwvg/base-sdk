@@ -207,7 +207,7 @@ mod tests {
   use super::*;
   use crate::group::G1;
   use crate::p509::Params;
-  use crate::tests::{key, order_be};
+  use crate::tests::{key, order_be, per_curve};
   use crate::util::Repr;
 
   use dash_dev::{arr_from_hex, vec_from_hex, Corpus};
@@ -246,11 +246,7 @@ mod tests {
     }
   }
 
-  #[rstest]
-  #[case::p509(assert_secret_keys::<Params>)]
-  fn secret_keys(#[case] assertion: fn()) {
-    assertion();
-  }
+  per_curve!(secret_keys, assert_secret_keys);
 
   /// Verify and PopVerify of valid and altered signatures, keys and messages.
   fn assert_verify<P: Bls24Params>() {
@@ -299,11 +295,7 @@ mod tests {
     assert_eq!(infinity.verify_possession(&infinity_sig), Err(Error::PointAtInfinity));
   }
 
-  #[rstest]
-  #[case::p509(assert_verify::<Params>)]
-  fn verify(#[case] assertion: fn()) {
-    assertion();
-  }
+  per_curve!(verify, assert_verify);
 
   #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
   struct KeyGenVector {

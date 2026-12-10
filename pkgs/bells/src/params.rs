@@ -173,8 +173,7 @@ pub(crate) fn naf(mut value: u64) -> Vec<i8> {
 mod tests {
   use super::*;
   use crate::field::Element;
-  use crate::p509::Params;
-  use crate::tests::{be_words, modulus_be, wide, TestRng};
+  use crate::tests::{be_words, modulus_be, per_curve, wide, TestRng};
 
   use rand_core::Rng;
   use rstest::rstest;
@@ -188,11 +187,7 @@ mod tests {
     }
   }
 
-  #[rstest]
-  #[case::p509(assert_prime::<Params>)]
-  fn prime(#[case] assertion: fn()) {
-    assertion();
-  }
+  per_curve!(prime, assert_prime);
 
   /// The digits weigh to the value with no two neighbours set, up to both
   /// ends of `u64`.

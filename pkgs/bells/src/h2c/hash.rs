@@ -50,6 +50,7 @@ mod tests {
   use crate::p509::Params;
   use crate::prelude::*;
   use crate::scheme::Signature;
+  use crate::tests::per_curve;
   use crate::util::Repr;
 
   use dash_dev::{arr_from_hex, vec_from_hex, Corpus};
@@ -66,11 +67,7 @@ mod tests {
     assert_ne!(hash_to_g1::<P>(b"abc", P::POP_DST).0, point);
   }
 
-  #[rstest]
-  #[case::p509(assert_hash_to_curve::<Params>)]
-  fn hash_to_curve(#[case] assertion: fn()) {
-    assertion();
-  }
+  per_curve!(hash_to_curve, assert_hash_to_curve);
 
   #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
   struct HashVector {

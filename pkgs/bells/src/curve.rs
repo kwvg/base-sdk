@@ -215,13 +215,11 @@ mod tests {
   use super::*;
   use crate::group::{G1Curve, G2Curve};
   use crate::h2c::map_to_curve;
-  use crate::p509::Params;
   use crate::params::Bls24Params;
   use crate::prelude::*;
-  use crate::tests::{increment, order_be, sample_fp, TestRng};
+  use crate::tests::{increment, order_be, per_curve, sample_fp, TestRng};
 
   use ff::Field;
-  use rstest::rstest;
 
   /// The complete formulas give a group law on points in and out of G1.
   fn assert_group_law<P: Bls24Params>() {
@@ -246,11 +244,7 @@ mod tests {
     assert!(Projective::<G1Curve<P>>::IDENTITY.affine().is_none());
   }
 
-  #[rstest]
-  #[case::p509(assert_group_law::<Params>)]
-  fn group_law(#[case] assertion: fn()) {
-    assertion();
-  }
+  per_curve!(group_law, assert_group_law);
 
   /// Constant-time multiples agree with double-and-add at the ends of the
   /// scalar field and at random scalars, and the group order annihilates.
@@ -278,9 +272,5 @@ mod tests {
     check(G2Curve::<P>::generator(), &order);
   }
 
-  #[rstest]
-  #[case::p509(assert_scalar_multiples::<Params>)]
-  fn scalar_multiples(#[case] assertion: fn()) {
-    assertion();
-  }
+  per_curve!(scalar_multiples, assert_scalar_multiples);
 }

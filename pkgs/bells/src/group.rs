@@ -159,7 +159,7 @@ mod tests {
   use crate::prelude::*;
   use crate::scheme::{PublicKey, Signature};
   use crate::tests::{
-    exact_div, kamel_fp4, kamel_g2, modulus_be, order_be, sample_fp, sample_twist_points, seed_plus, wide,
+    exact_div, kamel_fp4, kamel_g2, modulus_be, order_be, per_curve, sample_fp, sample_twist_points, seed_plus, wide,
     KamelMultiple, TestRng,
   };
   use crate::util::Repr;
@@ -202,11 +202,7 @@ mod tests {
     assert_eq!(cofactors[0].gcd(&r), one);
   }
 
-  #[rstest]
-  #[case::p509(assert_twist_cofactor::<Params>)]
-  fn twist_cofactor(#[case] assertion: fn()) {
-    assertion();
-  }
+  per_curve!(twist_cofactor, assert_twist_cofactor);
 
   /// The generators have order `r`, and the subgroup checks decide `[r]P = O`
   /// as section 5.4.1 of draft-irtf-cfrg-pairing-friendly-curves-16 defines
@@ -239,11 +235,7 @@ mod tests {
     }
   }
 
-  #[rstest]
-  #[case::p509(assert_subgroup_checks::<Params>)]
-  fn subgroup_checks(#[case] assertion: fn()) {
-    assertion();
-  }
+  per_curve!(subgroup_checks, assert_subgroup_checks);
 
   /// The twist's Frobenius map satisfies `m^2 - (u + 1) * m + p = 0`, and is
   /// `u` on G2.
@@ -261,11 +253,7 @@ mod tests {
     assert_eq!(G2Curve::<P>::psi(&g2), g2.mul_vartime(P::SEED));
   }
 
-  #[rstest]
-  #[case::p509(assert_psi::<Params>)]
-  fn psi(#[case] assertion: fn()) {
-    assertion();
-  }
+  per_curve!(psi, assert_psi);
 
   /// The `group` traits of G1 and G2 agree with the group law.
   fn assert_group_traits<P: Bls24Params>()
@@ -311,11 +299,7 @@ mod tests {
     check::<G2<P>>(P::Fr::from(3));
   }
 
-  #[rstest]
-  #[case::p509(assert_group_traits::<Params>)]
-  fn group_traits(#[case] assertion: fn()) {
-    assertion();
-  }
+  per_curve!(group_traits, assert_group_traits);
 
   /// Records the bytes a value hashes.
   struct ByteHasher(Vec<u8>);
@@ -353,11 +337,7 @@ mod tests {
     assert_eq!(*commitments[0], G2::<P>::generator() * secret.0);
   }
 
-  #[rstest]
-  #[case::p509(assert_vsss_feldman::<Params>)]
-  fn vsss_feldman(#[case] assertion: fn()) {
-    assertion();
-  }
+  per_curve!(vsss_feldman, assert_vsss_feldman);
 
   #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
   struct MultipleVector {

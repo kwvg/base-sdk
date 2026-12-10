@@ -22,6 +22,19 @@ use dash_dev::vec_from_hex;
 use ff::Field;
 use serde::Deserialize;
 
+/// Declares the test `$name`, which runs `$assertion` once per curve.
+macro_rules! per_curve {
+  ($name:ident, $assertion:ident) => {
+    #[rstest::rstest]
+    #[cfg_attr(feature = "p509", case::p509($assertion::<$crate::p509::Params>))]
+    fn $name(#[case] assertion: fn()) {
+      assertion();
+    }
+  };
+}
+
+pub(crate) use per_curve;
+
 /// A secret key that depends on `seed` alone.
 pub(crate) fn key<P: Bls24Params>(seed: u8) -> SecretKey<P> {
   SecretKey::key_gen(&[seed; 32], b"").unwrap()

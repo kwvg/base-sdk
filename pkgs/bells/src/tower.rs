@@ -225,12 +225,10 @@ impl<P: Bls24Params> Fp24<P> {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::p509::Params;
   use crate::prelude::*;
-  use crate::tests::{be_words, exact_div, modulus_be, sample_fp, sample_fp24, sample_fp4, wide};
+  use crate::tests::{be_words, exact_div, modulus_be, per_curve, sample_fp, sample_fp24, sample_fp4, wide};
 
   use crypto_bigint::U4096;
-  use rstest::rstest;
 
   /// `u^2 + 1`, `v^2 - (1 + u)` and `w^6 - v` are irreducible. By Euler's
   /// criterion `-1` and `1 + u` are no squares, and `v` is neither a square
@@ -248,11 +246,7 @@ mod tests {
     assert_ne!(v.pow_vartime(&part(p4, 3)), Fp4::ONE);
   }
 
-  #[rstest]
-  #[case::p509(assert_tower_is_irreducible::<Params>)]
-  fn tower_is_irreducible(#[case] assertion: fn()) {
-    assertion();
-  }
+  per_curve!(tower_is_irreducible, assert_tower_is_irreducible);
 
   fn check_field<F: Element>(elements: &[F]) {
     let [a, b, c] = [elements[0], elements[1], elements[2]];
@@ -302,11 +296,7 @@ mod tests {
     }
   }
 
-  #[rstest]
-  #[case::p509(assert_tower_is_a_field::<Params>)]
-  fn tower_is_a_field(#[case] assertion: fn()) {
-    assertion();
-  }
+  per_curve!(tower_is_a_field, assert_tower_is_a_field);
 
   /// The Frobenius constants give the power to `p`.
   fn assert_frobenius_is_the_power_to_the_prime<P: Bls24Params>() {
@@ -320,11 +310,10 @@ mod tests {
     }
   }
 
-  #[rstest]
-  #[case::p509(assert_frobenius_is_the_power_to_the_prime::<Params>)]
-  fn frobenius_is_the_power_to_the_prime(#[case] assertion: fn()) {
-    assertion();
-  }
+  per_curve!(
+    frobenius_is_the_power_to_the_prime,
+    assert_frobenius_is_the_power_to_the_prime
+  );
 
   /// The sparse products, the cyclotomic square and the Frobenius map agree
   /// with products of whole elements.
@@ -353,9 +342,5 @@ mod tests {
     }
   }
 
-  #[rstest]
-  #[case::p509(assert_shortcuts_agree_with_products::<Params>)]
-  fn shortcuts_agree_with_products(#[case] assertion: fn()) {
-    assertion();
-  }
+  per_curve!(shortcuts_agree_with_products, assert_shortcuts_agree_with_products);
 }

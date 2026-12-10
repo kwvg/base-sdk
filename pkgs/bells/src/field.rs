@@ -713,14 +713,12 @@ impl<P: Bls24Params, const L: usize, const N: usize> ScalarField for Fr<P, L, N>
 #[expect(clippy::unwrap_used, reason = "test code")]
 mod tests {
   use super::*;
-  use crate::p509::Params;
   use crate::params::Bls24Params;
   use crate::prelude::*;
-  use crate::tests::{be_words, modulus_be, order_be, sample_fp, sample_fp4, TestRng};
+  use crate::tests::{be_words, modulus_be, order_be, per_curve, sample_fp, sample_fp4, TestRng};
   use crate::tower::{Fp2, Fp4};
 
   use rand_core::Rng;
-  use rstest::rstest;
 
   /// Square roots exist exactly for squares, and come with either sign.
   fn assert_square_roots<P: Bls24Params>() {
@@ -748,11 +746,7 @@ mod tests {
     assert_eq!(Fp4::<P>::ZERO.sqrt().unwrap(), Fp4::ZERO);
   }
 
-  #[rstest]
-  #[case::p509(assert_square_roots::<Params>)]
-  fn square_roots(#[case] assertion: fn()) {
-    assertion();
-  }
+  per_curve!(square_roots, assert_square_roots);
 
   /// `sign_GF_p` and its extension by the highest coefficient that is not zero,
   /// draft-irtf-cfrg-pairing-friendly-curves-16, section 5.1.
@@ -776,11 +770,7 @@ mod tests {
     assert!(!bool::from(Fp4::<P>::ZERO.is_larger_than_negative()));
   }
 
-  #[rstest]
-  #[case::p509(assert_signs::<Params>)]
-  fn signs(#[case] assertion: fn()) {
-    assertion();
-  }
+  per_curve!(signs, assert_signs);
 
   /// Base field elements read and write as section 5.3 of
   /// draft-irtf-cfrg-pairing-friendly-curves-16 writes coordinates, and reduce
@@ -811,11 +801,7 @@ mod tests {
     assert_eq!(P::Fp::small(2) * P::Fp::ONE_HALF, P::Fp::ONE);
   }
 
-  #[rstest]
-  #[case::p509(assert_base_field_bytes::<Params>)]
-  fn base_field_bytes(#[case] assertion: fn()) {
-    assertion();
-  }
+  per_curve!(base_field_bytes, assert_base_field_bytes);
 
   /// The scalar field has the encoding of section 5.2 of
   /// draft-irtf-cfrg-pairing-friendly-curves-16, the arithmetic of a field and
@@ -897,11 +883,7 @@ mod tests {
     assert!(bool::from(P::Fr::from_repr(ones(P::Fr::CAPACITY + 1)).is_none()));
   }
 
-  #[rstest]
-  #[case::p509(assert_scalar_field::<Params>)]
-  fn scalar_field(#[case] assertion: fn()) {
-    assertion();
-  }
+  per_curve!(scalar_field, assert_scalar_field);
 
   /// A root is found exactly for the squares Euler's criterion names, over
   /// elements with and without zero coefficients.
@@ -927,11 +909,7 @@ mod tests {
     }
   }
 
-  #[rstest]
-  #[case::p509(assert_square_roots_follow_euler::<Params>)]
-  fn square_roots_follow_euler(#[case] assertion: fn()) {
-    assertion();
-  }
+  per_curve!(square_roots_follow_euler, assert_square_roots_follow_euler);
 
   /// Wide inputs of every length reduce to the weight of their bytes, in the
   /// base field and in the scalar field.
@@ -957,11 +935,7 @@ mod tests {
     }
   }
 
-  #[rstest]
-  #[case::p509(assert_wide_bytes_reduce::<Params>)]
-  fn wide_bytes_reduce(#[case] assertion: fn()) {
-    assertion();
-  }
+  per_curve!(wide_bytes_reduce, assert_wide_bytes_reduce);
 
   /// Bytes that leave a modulus in their last few places read exactly when
   /// they are below the modulus, and write back as read.
@@ -990,9 +964,5 @@ mod tests {
     });
   }
 
-  #[rstest]
-  #[case::p509(assert_bytes_near_the_moduli::<Params>)]
-  fn bytes_near_the_moduli(#[case] assertion: fn()) {
-    assertion();
-  }
+  per_curve!(bytes_near_the_moduli, assert_bytes_near_the_moduli);
 }

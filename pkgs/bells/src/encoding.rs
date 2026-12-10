@@ -127,7 +127,7 @@ mod tests {
   use crate::params::Bls24Params;
   use crate::prelude::*;
   use crate::scheme::{PublicKey, Signature};
-  use crate::tests::{modulus_be, sample_twist_points, TestRng};
+  use crate::tests::{modulus_be, per_curve, sample_twist_points, TestRng};
   use crate::util::Repr;
 
   use dash_dev::{arr_from_hex, Corpus};
@@ -223,11 +223,7 @@ mod tests {
     }
   }
 
-  #[rstest]
-  #[case::p509(assert_encodings::<Params>)]
-  fn encodings(#[case] assertion: fn()) {
-    assertion();
-  }
+  per_curve!(encodings, assert_encodings);
 
   /// Encodings of random group points decode to the points. An encoding with a
   /// metadata bit or a random bit altered fails or encodes what it decodes to.
@@ -252,11 +248,7 @@ mod tests {
     check(G2Curve::<P>::generator());
   }
 
-  #[rstest]
-  #[case::p509(assert_decoding_is_canonical::<Params>)]
-  fn decoding_is_canonical(#[case] assertion: fn()) {
-    assertion();
-  }
+  per_curve!(decoding_is_canonical, assert_decoding_is_canonical);
 
   #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
   struct DecodeVector {
