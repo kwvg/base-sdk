@@ -121,15 +121,12 @@ impl_group!(
 mod tests {
   use super::*;
   use crate::h2c::map_to_curve;
-
   use crate::prelude::*;
-
   use crate::tests::{
     exact_div, modulus_be, order_be, per_curve, sample_fp, sample_twist_points, seed_plus, wide, TestRng,
   };
 
   use crypto_bigint::{NonZero, U4096};
-
   use group::{Group, GroupEncoding};
 
   /// Of the sextic twists over `Fp4`, one has an order `r` divides. Its

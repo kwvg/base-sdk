@@ -207,7 +207,6 @@ impl<P: Bls24Params> PublicKey<P> {
 mod tests {
   use super::*;
   use crate::group::G1;
-
   use crate::tests::{key, order_be, per_curve};
 
   /// KeyGen, the encoding of secret keys and SkToPk.

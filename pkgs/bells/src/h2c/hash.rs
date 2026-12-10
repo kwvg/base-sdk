@@ -47,7 +47,6 @@ pub(crate) fn hash_to_g1<P: Bls24Params>(message: &[u8], dst: &[u8]) -> G1<P> {
 mod tests {
   use super::*;
   use crate::curve::CurveSpec;
-
   use crate::tests::per_curve;
 
   /// `hash_to_curve` gives points of G1 that depend on the message and the

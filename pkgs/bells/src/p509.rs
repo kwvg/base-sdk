@@ -124,7 +124,6 @@ pub type B24509SigBytes = <Params as Bls24Params>::G1Repr;
 mod tests {
   use super::*;
   use crate::error::Error;
-
   use crate::group::{G1, G2};
   use crate::h2c::hash_to_g1;
   use crate::params::ScalarField;
@@ -133,7 +132,6 @@ mod tests {
   use crate::tests::{assert_oracle_multiples, assert_oracle_pairings, assert_oracle_traces};
 
   use dash_dev::{arr_from_hex, vec_from_hex, Corpus};
-
   use group::Group;
   use rstest::rstest;
   use serde::Deserialize;

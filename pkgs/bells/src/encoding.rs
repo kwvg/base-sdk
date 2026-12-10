@@ -107,10 +107,8 @@ pub(crate) fn encode<C: CurveSpec>(point: &Projective<C>, out: &mut [u8]) {
 mod tests {
   use super::*;
   use crate::group::{G1Curve, G2Curve};
-
   use crate::params::Bls24Params;
   use crate::prelude::*;
-
   use crate::tests::{modulus_be, per_curve, sample_twist_points, TestRng};
 
   use ff::Field;

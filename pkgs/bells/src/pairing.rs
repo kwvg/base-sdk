@@ -191,11 +191,9 @@ pub(crate) fn pairing_product_is_one<P: Bls24Params>(pairs: &[(G1<P>, G2<P>)]) -
 #[cfg(test)]
 mod tests {
   use super::*;
-
   use crate::tests::{be_words, modulus_be, order_be, pairing, per_curve, sample_fp24, seed_plus, wide, TestRng};
 
   use crypto_bigint::U4096;
-
   use ff::Field;
   use group::Group;
 

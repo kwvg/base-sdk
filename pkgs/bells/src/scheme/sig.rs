@@ -147,7 +147,6 @@ impl<P: Bls24Params> PublicKey<P> {
 #[expect(clippy::unwrap_used, reason = "test code")]
 mod tests {
   use super::*;
-
   use crate::scheme::SecretKey;
   use crate::tests::{key, per_curve, TestRng};
 
