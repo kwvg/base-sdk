@@ -17,6 +17,15 @@ use zeroize::Zeroize;
 
 use core::fmt::Debug;
 
+/// The sextic twist that carries G2, over `Fp4 = Fp2[v] / (v^2 - (1 + u))`.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum Twist {
+  /// The divisive twist `y^2 = x^3 + b / v`.
+  D,
+  /// The multiplicative twist `y^2 = x^3 + b v`.
+  M,
+}
+
 /// The base field of a curve.
 pub trait BaseField: SignedField {
   /// Bytes of an encoded element.
@@ -65,8 +74,8 @@ impl<T: Copy + Default + Send + Sync + 'static + AsRef<[u8]> + AsMut<[u8]> + Deb
 
 /// The parameters of one BLS24 curve.
 ///
-/// For the seed `u`, `r = u^8 - u^4 + 1`, `p = (u - 1)^2 r / 3 + u` is
-/// `3 mod 4` and G2 lies on the D-type twist `y^2 = x^3 + b / v`.
+/// For the seed `u`, `r = u^8 - u^4 + 1` and `p = (u - 1)^2 r / 3 + u` is
+/// `3 mod 4`.
 pub trait Bls24Params:
   'static + Copy + Debug + Default + Eq + core::hash::Hash + Send + Sync + crate::sealed::Sealed
 {
@@ -82,9 +91,12 @@ pub trait Bls24Params:
   /// The seed `u`.
   const SEED: i64;
 
+  /// The twist that carries G2.
+  const TWIST: Twist;
+
   /// `b` of `y^2 = x^3 + b`.
   const B: Self::Fp;
-  /// `b / v`, as the coefficients of `(c0 + c1 u) + (c2 + c3 u) v`.
+  /// `b` of the twist, as the coefficients of `(c0 + c1 u) + (c2 + c3 u) v`.
   const B_TWIST: [Self::Fp; 4];
 
   /// The generator of G1.

@@ -9,7 +9,7 @@
 use crate::curve::{Affine, CurveSpec, Projective};
 use crate::field::{Element, SignedField};
 use crate::group::{G2Curve, G1, G2};
-use crate::params::{naf, Bls24Params};
+use crate::params::{naf, Bls24Params, Twist};
 use crate::prelude::*;
 use crate::tower::{Fp24, Fp4};
 
@@ -70,11 +70,16 @@ impl<P: Bls24Params> Projective<G2Curve<P>> {
   }
 }
 
-/// Returns `f` times the line evaluated at the point of G1.
+/// Returns `f` times the line evaluated at the point of G1. The line of an
+/// M-type twist comes times `w^3`, which the final exponentiation takes to
+/// one.
 fn mul_by_line<P: Bls24Params>(f: Fp24<P>, line: &Line<P>, point: &Affine<P::Fp>) -> Fp24<P> {
   let for_y = line.for_y.mul_by_fp(point.y);
   let for_x = line.for_x.mul_by_fp(point.x);
-  f.mul_by_line(for_y, for_x, line.constant)
+  f.mul_by_line(match P::TWIST {
+    Twist::D => [for_y, for_x, Fp4::ZERO, line.constant],
+    Twist::M => [line.constant, Fp4::ZERO, for_x, for_y],
+  })
 }
 
 /// A pair of the loop, with its running point.

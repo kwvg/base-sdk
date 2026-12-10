@@ -48,6 +48,6 @@ cfg_if::cfg_if! {
 
     pub use error::Error;
     pub use group::{G1, G2};
-    pub use params::Bls24Params;
+    pub use params::{Bls24Params, Twist};
   }
 }

@@ -212,11 +212,11 @@ impl<P: Bls24Params> Fp24<P> {
     ])
   }
 
-  /// Returns the product with `a + b * w + c * w^3`.
-  pub(crate) fn mul_by_line(&self, a: Fp4<P>, b: Fp4<P>, c: Fp4<P>) -> Self {
-    let low = self.c0.mul_by_fp4(a);
-    let high = self.c1.mul_by_01(b, c);
-    let cross = (self.c0 + self.c1).mul_by_01(a + b, c) - low - high;
+  /// Returns the product with `c0 + c1 * w + c2 * w^2 + c3 * w^3`.
+  pub(crate) fn mul_by_line(&self, [c0, c1, c2, c3]: [Fp4<P>; 4]) -> Self {
+    let low = self.c0.mul_by_01(c0, c2);
+    let high = self.c1.mul_by_01(c1, c3);
+    let cross = (self.c0 + self.c1).mul_by_01(c0 + c1, c2 + c3) - low - high;
     Self::new(low + high.mul_by_s(), cross)
   }
 }
@@ -334,8 +334,8 @@ mod tests {
     let fp24 = sample_fp24::<P>(4);
     for pair in fp24.chunks(2) {
       let (f, g) = (pair[0], pair[1]);
-      let line = Fp24::from_coefficients([a, b, zero, c, zero, zero]);
-      assert_eq!(f.mul_by_line(a, b, c), f * line);
+      let line = Fp24::from_coefficients([a, b, c, g.c0.c0, zero, zero]);
+      assert_eq!(f.mul_by_line([a, b, c, g.c0.c0]), f * line);
       assert_eq!(f.c0.mul_by_01(a, b), f.c0 * Fp12::new(a, b, zero));
       assert_eq!(f.c0.mul_by_fp4(a), f.c0 * Fp12::new(a, zero, zero));
       assert_eq!(f.c0.mul_by_s(), f.c0 * Fp12::new(zero, Fp4::ONE, zero));

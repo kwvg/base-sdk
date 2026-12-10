@@ -11,7 +11,7 @@ use crate::encoding::{self, EncodedCurve};
 use crate::error::Error;
 use crate::field::Element;
 use crate::macros::impl_group;
-use crate::params::{BaseField, Bls24Params};
+use crate::params::{BaseField, Bls24Params, Twist};
 use crate::tower::{frobenius_w_powers, Fp4};
 
 use subtle::{Choice, ConditionallySelectable, ConstantTimeEq};
@@ -69,8 +69,8 @@ impl<P: Bls24Params> EncodedCurve for G1Curve<P> {
   }
 }
 
-/// The D-type twist of `P`, whose point `(x, y)` is `(x * w^2, y * w^3)` on
-/// the curve over `Fp24`.
+/// The twist of `P`. Its point `(x, y)` is `(x * w^2, y * w^3)` on the curve
+/// over `Fp24` for a D-type twist, and `(x / w^2, y / w^3)` for an M-type.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub struct G2Curve<P>(PhantomData<P>);
 
@@ -85,10 +85,19 @@ impl<P: Bls24Params> G2Curve<P> {
   /// the curve over `Fp24`.
   pub(crate) fn psi(point: &Projective<Self>) -> Projective<Self> {
     let powers = frobenius_w_powers::<P>();
-    Projective {
-      x: point.x.frobenius() * powers[2],
-      y: point.y.frobenius() * powers[3],
-      z: point.z.frobenius(),
+    let [x, y, z] = [point.x, point.y, point.z].map(|coordinate| coordinate.frobenius());
+    match P::TWIST {
+      Twist::D => Projective {
+        x: x * powers[2],
+        y: y * powers[3],
+        z,
+      },
+      // The quotients by `powers[2]` and `powers[3]`, scaled by `powers[3]`.
+      Twist::M => Projective {
+        x: x * powers[1],
+        y,
+        z: z * powers[3],
+      },
     }
   }
 }
