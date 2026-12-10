@@ -370,10 +370,6 @@ impl<P: Bls24Params, const L: usize> Fp<P, L> {
     Self(ConstMontyForm::new(&Uint::from_be_hex(hex)))
   }
 
-  pub(crate) const fn from_u64(value: u64) -> Self {
-    Self(ConstMontyForm::new(&Uint::from_u64(value)))
-  }
-
   pub(crate) const fn to_uint(self) -> Uint<L> {
     self.0.retrieve()
   }
@@ -561,10 +557,6 @@ impl<P: Bls24Params, const L: usize> BaseField for Fp<P, L> {
     }
   };
 
-  fn small(value: u64) -> Self {
-    Self::from_u64(value)
-  }
-
   fn from_be_bytes_reduced(bytes: &[u8]) -> Self {
     Self(reduce_be(bytes, Self::BYTES))
   }
@@ -737,8 +729,6 @@ impl<P: Bls24Params, const L: usize, const N: usize> PrimeField for Fr<P, L, N> 
 }
 
 impl<P: Bls24Params, const L: usize, const N: usize> ScalarField for Fr<P, L, N> {
-  const BYTES: usize = N;
-
   fn from_be_bytes_reduced(bytes: &[u8]) -> Self {
     Self(reduce_be(bytes, N))
   }
@@ -750,7 +740,9 @@ mod tests {
   use super::*;
   use crate::params::Bls24Params;
   use crate::prelude::*;
-  use crate::tests::{be_words, exact_div, modulus_be, order_be, per_curve, sample_fp, sample_fp4, wide, TestRng};
+  use crate::tests::{
+    be_words, exact_div, modulus_be, order_be, per_curve, sample_fp, sample_fp4, small, wide, TestRng,
+  };
   use crate::tower::{Fp2, Fp4};
 
   use crypto_bigint::U4096;
@@ -826,17 +818,17 @@ mod tests {
 
     assert_eq!(P::Fp::from_be_bytes_reduced(&p), P::Fp::ZERO);
     assert_eq!(P::Fp::from_be_bytes_reduced(&[]), P::Fp::ZERO);
-    assert_eq!(P::Fp::from_be_bytes_reduced(&[7]), P::Fp::small(7));
+    assert_eq!(P::Fp::from_be_bytes_reduced(&[7]), small::<P>(7));
     let mut wide = vec![0u8; 2 * P::Fp::BYTES + 5];
     wide[0] = 1;
     wide[P::Fp::BYTES + 4] = 2;
-    let shift = P::Fp::small(256);
+    let shift = small::<P>(256);
     let expected =
-      shift.pow_vartime(&[wide.len() as u64 - 1]) + P::Fp::small(2) * shift.pow_vartime(&[P::Fp::BYTES as u64]);
+      shift.pow_vartime(&[wide.len() as u64 - 1]) + small::<P>(2) * shift.pow_vartime(&[P::Fp::BYTES as u64]);
     assert_eq!(P::Fp::from_be_bytes_reduced(&wide), expected);
 
     assert!(bool::from(P::Fp::ONE.is_odd()) && !bool::from((-P::Fp::ONE).is_odd()));
-    assert_eq!(P::Fp::small(2) * P::Fp::ONE_HALF, P::Fp::ONE);
+    assert_eq!(small::<P>(2) * P::Fp::ONE_HALF, P::Fp::ONE);
   }
 
   per_curve!(base_field_bytes, assert_base_field_bytes);
@@ -861,7 +853,7 @@ mod tests {
     let hex: String = r.iter().map(|byte| alloc::format!("{byte:02x}")).collect();
     let digits = <P::Fr as PrimeField>::MODULUS.strip_prefix("0x").unwrap();
     assert_eq!(digits.trim_start_matches('0'), hex.trim_start_matches('0'));
-    let mut wide = vec![0u8; 2 * P::Fr::BYTES + 5];
+    let mut wide = vec![0u8; 2 * r.len() + 5];
     wide[0] = 3;
     let expected = P::Fr::from(3) * P::Fr::from(256).pow_vartime([wide.len() as u64 - 1]);
     assert_eq!(P::Fr::from_be_bytes_reduced(&wide), expected);
@@ -957,7 +949,7 @@ mod tests {
       let mut random = vec![0u8; len];
       rng.fill_bytes(&mut random);
       for bytes in [random, vec![0xff; len]] {
-        let in_fp = |sum, byte: &u8| sum * P::Fp::small(256) + P::Fp::small(u64::from(*byte));
+        let in_fp = |sum, byte: &u8| sum * small::<P>(256) + small::<P>(u64::from(*byte));
         assert_eq!(
           P::Fp::from_be_bytes_reduced(&bytes),
           bytes.iter().fold(P::Fp::ZERO, in_fp),

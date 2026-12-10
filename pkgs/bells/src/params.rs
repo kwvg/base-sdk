@@ -70,9 +70,6 @@ pub trait BaseField: SignedField {
   /// The constants of the map to the curve.
   const SVDW: Svdw<Self>;
 
-  /// Returns the element of a small number.
-  fn small(value: u64) -> Self;
-
   /// Returns the number big-endian `bytes` are, modulo the modulus.
   fn from_be_bytes_reduced(bytes: &[u8]) -> Self;
 
@@ -86,9 +83,6 @@ pub trait BaseField: SignedField {
 
 /// The scalar field of a curve.
 pub trait ScalarField: PrimeField + Zeroize {
-  /// Bytes of an encoded scalar.
-  const BYTES: usize;
-
   /// Returns the number big-endian `bytes` are, modulo the group order.
   fn from_be_bytes_reduced(bytes: &[u8]) -> Self;
 }
@@ -160,7 +154,7 @@ pub(crate) fn naf(mut value: u64) -> Vec<i8> {
 mod tests {
   use super::*;
   use crate::field::Element;
-  use crate::tests::{be_words, modulus_be, per_curve, wide, TestRng};
+  use crate::tests::{be_words, modulus_be, per_curve, small, wide, TestRng};
 
   use rand_core::Rng;
   use rstest::rstest;
@@ -169,7 +163,7 @@ mod tests {
   fn assert_prime<P: Bls24Params>() {
     let half = be_words(wide(&modulus_be::<P>()).shr_vartime(1).to_be_bytes().as_ref());
     for base in [2, 3, 5, 7, 11, 13, 17, 19] {
-      let power = P::Fp::small(base).pow_vartime(&half);
+      let power = small::<P>(base).pow_vartime(&half);
       assert!(power == P::Fp::ONE || power == -P::Fp::ONE, "{base}");
     }
   }

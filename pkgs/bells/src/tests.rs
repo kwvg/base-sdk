@@ -13,7 +13,7 @@ use crate::field::{Element, SignedField};
 use crate::group::{G1Curve, G2Curve, G1, G2};
 use crate::h2c::hash_to_field;
 use crate::pairing::{final_exponentiation, miller_loop};
-use crate::params::{Bls24Params, ScalarField};
+use crate::params::{BaseField, Bls24Params, ScalarField};
 use crate::prelude::*;
 use crate::scheme::SecretKey;
 use crate::tower::{Fp24, Fp4};
@@ -46,6 +46,11 @@ pub(crate) fn key<P: Bls24Params>(seed: u8) -> SecretKey<P> {
 /// The pairing of one pair.
 pub(crate) fn pairing<P: Bls24Params>(a: &G1<P>, b: &G2<P>) -> Fp24<P> {
   final_exponentiation(miller_loop(&[(*a, *b)]))
+}
+
+/// The element of the base field of a small number.
+pub(crate) fn small<P: Bls24Params>(value: u64) -> P::Fp {
+  P::Fp::from_be_bytes_reduced(&value.to_be_bytes())
 }
 
 /// Elements of the base field that depend on `count` alone.

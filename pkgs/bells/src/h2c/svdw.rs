@@ -44,19 +44,19 @@ pub(crate) fn map_to_curve<P: Bls24Params>(u: P::Fp) -> Projective<G1Curve<P>> {
 #[expect(clippy::unwrap_used, reason = "test code")]
 mod tests {
   use super::*;
-  use crate::tests::{per_curve, sample_fp};
+  use crate::tests::{per_curve, sample_fp, small};
 
   /// `Z` of the search of RFC 9380, appendix H.1, for `A = 0`.
   fn find_z<P: Bls24Params>() -> P::Fp {
     let g = |x: P::Fp| x.square() * x + P::Fp::B;
     let meets = |z: P::Fp| {
-      let h = -(P::Fp::small(3) * z.square()) * (P::Fp::small(4) * g(z)).invert().unwrap_or(P::Fp::ZERO);
+      let h = -(small::<P>(3) * z.square()) * (small::<P>(4) * g(z)).invert().unwrap_or(P::Fp::ZERO);
       !bool::from(g(z).is_zero() | h.is_zero())
         && bool::from(h.sqrt().is_some())
         && bool::from(g(z).sqrt().is_some() | g(-(z * P::Fp::ONE_HALF)).sqrt().is_some())
     };
     (1..1000)
-      .flat_map(|ctr| [P::Fp::small(ctr), -P::Fp::small(ctr)])
+      .flat_map(|ctr| [small::<P>(ctr), -small::<P>(ctr)])
       .find(|z| meets(*z))
       .unwrap()
   }
@@ -67,7 +67,7 @@ mod tests {
   fn assert_svdw<P: Bls24Params>() {
     let g = |x: P::Fp| x.square() * x + P::Fp::B;
     let Svdw { z, c1, c2, c3, c4 } = P::Fp::SVDW;
-    let three_z2 = P::Fp::small(3) * z.square();
+    let three_z2 = small::<P>(3) * z.square();
     assert_eq!(find_z::<P>(), z);
     assert_eq!((c1, c2.double()), (g(z), -z));
     assert_eq!(c3.square(), -(c1 * three_z2));

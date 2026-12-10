@@ -222,7 +222,7 @@ mod tests {
     assert_eq!(alloc::format!("{sk:?}"), "SecretKey(..)");
 
     let bytes = sk.to_bytes();
-    assert_eq!(bytes.len(), P::Fr::BYTES);
+    assert_eq!(bytes.len(), order_be::<P>().len());
     assert_eq!(SecretKey::<P>::from_bytes(&bytes).unwrap(), sk);
     let r = order_be::<P>();
     let mut below = r.clone();
