@@ -19,7 +19,8 @@ The RELIC program checks its signatures, proofs, aggregates, recovered shares an
 before it prints. It labels each decoding vector by RELIC's subgroup check, and stops unless `[r]P` agrees. `[r]P` is
 computed with RELIC's affine formulas, as its projective ones fail at the points of order 2 and 6. It compresses RELIC's
 points itself, as section 5 of draft-irtf-cfrg-pairing-friendly-curves-16 specifies, since RELIC writes points in
-another format.
+another format. It multiplies the generator of G2 of the crate, read from constants, where RELIC sets the multiple of the
+point of abscissa `2 + v`.
 
 ## Regenerating
 

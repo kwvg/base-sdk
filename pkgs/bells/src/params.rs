@@ -120,9 +120,11 @@ pub trait Bls24Params:
   /// `b` of `y^2 = x^3 + b`.
   const B: i64;
 
-  /// The generator of G1.
+  /// The generator of G1, the cofactor times the point of the least integer
+  /// abscissa.
   const G1_GENERATOR: [Self::Fp; 2];
-  /// The generator of G2, each coordinate as four coefficients.
+  /// The generator of G2, the cofactor times the point of the least integer
+  /// abscissa. Each coordinate is four coefficients.
   const G2_GENERATOR: [[Self::Fp; 4]; 2];
 
   /// The hash of `expand_message_xmd`.

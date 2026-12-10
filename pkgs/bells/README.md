@@ -35,8 +35,9 @@ maps, of the subgroup checks and of the map to the curve are computed from the d
 | Property | Value | Notes |
 | --- | --- | --- |
 | Family | `r = u^8 - u^4 + 1` <br> `p = (u - 1)^2 r / 3 + u` | Equation 1 of [CLN][cln], for the seed `u` |
-| Tower | `Fp2 = Fp[u] / (u^2 + 1)` <br> `Fp4 = Fp2[v] / (v^2 - (1 + u))` <br> `Fp12 = Fp4[s] / (s^3 - v)` <br> `Fp24 = Fp12[w] / (w^2 - s)` | The shape of tower `T3` of proposition 2 of [CLN][cln], whose binomials have the opposite signs, as BLS24 is omitted from [draft-irtf-cfrg-pairing-friendly-curves-16][pfc] |
+| Tower | `Fp2 = Fp[u] / (u^2 + 1)` <br> `Fp4 = Fp2[v] / (v^2 - (1 + u))` <br> `Fp12 = Fp4[s] / (s^3 - v)` <br> `Fp24 = Fp12[w] / (w^2 - s)` | The field `Fp4[w] / (w^6 - v)` of [RELIC `97db921b`][relic] and [kamel78 `bc646242`][kamel], in the order of tower `T3` of proposition 2 of [CLN][cln], as BLS24 is omitted from [draft-irtf-cfrg-pairing-friendly-curves-16][pfc] |
 | G2 | Sextic twist over `Fp4`, D-type `y^2 = x^3 + b / v` or M-type `y^2 = x^3 + b v` | Proposition 4 of [CLN][cln] |
+| Generators | The point of the least integer abscissa of each curve, times the cofactor | As [kamel78 `bc646242`][kamel]. The abscissa is the least positive one whose multiple is a point other than the point at infinity |
 | Scheme | Proof of possession, signatures in G1 | Section 3.3 of [draft-irtf-cfrg-bls-signature-07][bls] |
 | DSTs | Signature `BLS_SIG_` and proof `BLS_POP_`, then `BLS24<bits>G1_XMD:<hash>_SVDW_RO_POP_` | Section 4.1 of [draft-irtf-cfrg-bls-signature-07][bls], section 8.10 of [RFC 9380][h2c] |
 | `expand_message` | XMD, `L = ceil((ceil(log2(p)) + k) / 8)` | Sections 5.2 and 5.3.1 of [RFC 9380][h2c], `k` is the security level |
@@ -58,7 +59,7 @@ maps, of the subgroup checks and of the map to the curve are computed from the d
 | Seed | `u = 2^31 + 2^30 + 2^28 + 2^27 + 2^24 + 2^16 + 2^15` | [gnark-crypto v0.19.2][gnark], which estimates the curve at 160 bits. `r` has 255 bits, so the ciphersuite takes `k = 128` |
 | E | `y^2 = x^3 + 4` | Table 1 of [CLN][cln], for seeds `16 mod 72` |
 | G2 | M-type twist `y^2 = x^3 + 4 v` | Table 1 of [CLN][cln] |
-| Generators | `g1Gen`, `g2Gen` | From [gnark-crypto v0.19.2][gnark] |
+| Generators | G1 `[h](1, y)` <br> G2 `[h2](1, y)` | The smaller `y` of each, by `sign_GF_p`. `g1Gen` and `g2Gen` of [gnark-crypto v0.19.2][gnark] are these points |
 | Ciphersuite | `BLS24317G1_XMD:SHA-256_SVDW_RO_`, `k = 128`, `L = 56` | |
 | `H` of KeyGen | SHA-256, `L = 48` | |
 | Sizes | Signature 40 <br> Public key 160 <br> Secret key 32 | Bytes |
@@ -71,7 +72,7 @@ maps, of the subgroup checks and of the map to the curve are computed from the d
 | Seed | `u = -2^48 + 2^45 + 2^31 - 2^7` | Table 5 of [CLN][cln], which estimates 191 bits |
 | E | `y^2 = x^3 + 4` | Table 1 of [CLN][cln], for seeds `16 mod 72` |
 | G2 | M-type twist `y^2 = x^3 + 4 v` | Table 1 of [CLN][cln] |
-| Generators | `g1_generator`, `g2_generator` of `BLS24_477_PARAMS` | From [kamel78/efficient-rust-pairings `bc646242`][kamel] |
+| Generators | G1 `[h](1, y)` <br> G2 `[h2](3, y)` | The smaller `y` of each, by `sign_GF_p`. `BLS24_477_PARAMS` of [kamel78 `bc646242`][kamel] |
 | Ciphersuite | `BLS24477G1_XMD:SHA-384_SVDW_RO_`, `k = 192`, `L = 84` | |
 | `H` of KeyGen | SHA-384, `L = 72` | |
 | Sizes | Signature 60 <br> Public key 240 <br> Secret key 48 | Bytes |
@@ -84,7 +85,7 @@ maps, of the subgroup checks and of the map to the curve are computed from the d
 | Seed | `u = -2^51 - 2^28 + 2^11 - 1` | Table 4 of [CLN][cln]. Table 5 of [AFG][afg] estimates 193 bits |
 | E | `y^2 = x^3 + 1` | Table 1 of [CLN][cln], for seeds `7 mod 72` |
 | G2 | D-type twist `y^2 = x^3 + 1 / v` | Table 1 of [CLN][cln], `B24_P509_B0` to `B24_P509_B3` of [RELIC `97db921b`][relic] |
-| Generators | `B24_P509` | From [RELIC `97db921b`][relic] |
+| Generators | G1 `[h](3, y)` <br> G2 `[h2](2, y)` | The larger `y` of each, by `sign_GF_p`. `BLS24_509_PARAMS` of [kamel78 `bc646242`][kamel] |
 | Ciphersuite | `BLS24509G1_XMD:SHA-384_SVDW_RO_`, `k = 192`, `L = 88` | |
 | `H` of KeyGen | SHA-512, `L = 77` | |
 | Sizes | Signature 64 <br> Public key 256 <br> Secret key 52 | Bytes |

@@ -54,7 +54,7 @@ impl Bls24Params for Params {
   const B: i64 = 4;
   const TWIST: Twist = Twist::M;
 
-  /// The generator of G1 of kamel78/efficient-rust-pairings.
+  /// The cofactor times the point of abscissa 1 with the smaller ordinate.
   ///
   /// # References
   ///
@@ -64,7 +64,7 @@ impl Bls24Params for Params {
     Fp::from_be_hex("000000000eb8de2accd8cdbc61f3d02b8d69cbbf2fc0e447f591257ba59c5c3c44bb7db927c644dd454b3a42d0f7f2e39e2b38b9a85de1328f312ee0880ff4e1"),
   ];
 
-  /// The generator of G2 of kamel78/efficient-rust-pairings.
+  /// The cofactor times the point of abscissa 3 with the smaller ordinate.
   ///
   /// # References
   ///

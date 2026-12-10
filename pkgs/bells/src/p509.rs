@@ -54,17 +54,17 @@ impl Bls24Params for Params {
   const B: i64 = 1;
   const TWIST: Twist = Twist::D;
 
-  /// The generator of G1 of RELIC.
+  /// The cofactor times the point of abscissa 3 with the larger ordinate.
   ///
   /// # References
   ///
-  /// - `B24_P509_X` and `B24_P509_Y` of RELIC <https://github.com/relic-toolkit/relic/blob/97db921b/src/ep/relic_ep_param.c#L596-L597>
+  /// - `g1_generator` of `BLS24_509_PARAMS` of kamel78/efficient-rust-pairings <https://github.com/kamel78/efficient-rust-pairings/blob/bc646242/pairings/src/parameters/paramlist.rs#L1121-L1122>
   const G1_GENERATOR: [Fp; 2] = [
     Fp::from_be_hex("118f08cec4c82dcaa9c240b50ec60aaff53da181abb24f4f1bb96c09c696da1ffb1794746cf9a0582e5ed2ecb5689c3d57a6140ee29d099619c455279c82e2d3"),
     Fp::from_be_hex("086b48a4539e514dbd0754cfe03ddd7a76f9b894af4f84f523d34d14880e62b69e0bf48700be85cf53e15ba009df292e06f4512eb44eb6d3c8be9388e23bed96"),
   ];
 
-  /// The generator of G2 of kamel78/efficient-rust-pairings.
+  /// The cofactor times the point of abscissa 2 with the larger ordinate.
   ///
   /// # References
   ///
