@@ -147,29 +147,17 @@ mod tests {
     assert_eq!(encoded(&Projective::<C>::IDENTITY), infinity);
     assert_eq!(decode::<C>(&infinity), Ok(Projective::IDENTITY));
 
-    for m_byte in [0x20, 0x60, 0xe0] {
-      assert_eq!(
-        with_metadata::<C>(&bytes, m_byte),
-        Err(Error::InvalidMetadata),
-        "{m_byte:#x}"
-      );
-      assert_eq!(
-        with_metadata::<C>(&infinity, m_byte),
-        Err(Error::InvalidMetadata),
-        "{m_byte:#x}"
-      );
-    }
-    for m_byte in [0x00, 0x40] {
-      assert_eq!(
-        with_metadata::<C>(&bytes, m_byte),
-        Err(Error::NotCompressed),
-        "{m_byte:#x}"
-      );
-      assert_eq!(
-        with_metadata::<C>(&infinity, m_byte),
-        Err(Error::NotCompressed),
-        "{m_byte:#x}"
-      );
+    let refused = [
+      (0x20, Error::InvalidMetadata),
+      (0x60, Error::InvalidMetadata),
+      (0xe0, Error::InvalidMetadata),
+      (0x00, Error::NotCompressed),
+      (0x40, Error::NotCompressed),
+    ];
+    for (m_byte, error) in refused {
+      for encoding in [&bytes, &infinity] {
+        assert_eq!(with_metadata::<C>(encoding, m_byte), Err(error), "{m_byte:#x}");
+      }
     }
     assert_eq!(with_metadata::<C>(&bytes, 0xc0), Err(Error::InfinityNotZero));
     for index in [0, C::Base::BYTES - 1] {

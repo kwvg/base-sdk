@@ -134,6 +134,16 @@ mod tests {
   use rstest::rstest;
   use serde::Deserialize;
 
+  /// The public key of a valid encoding in hex.
+  fn read_pk(hex: &str) -> PublicKey<Params> {
+    PublicKey::from_bytes(&Repr(arr_from_hex(hex))).unwrap()
+  }
+
+  /// The signature of a valid encoding in hex.
+  fn read_sig(hex: &str) -> Signature<Params> {
+    Signature::from_bytes(&Repr(arr_from_hex(hex))).unwrap()
+  }
+
   #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
   struct HashVector {
     dst: String,
@@ -251,9 +261,9 @@ mod tests {
     for v in Corpus::open(env!("CARGO_MANIFEST_DIR"), "oracle_bls24_509_relic").vectors::<SignVector>("sign") {
       let sk = SecretKey::<Params>::from_bytes(&vec_from_hex(&v.sk)).unwrap();
       let msg = vec_from_hex(&v.msg);
-      let pk = PublicKey::from_bytes(&Repr(arr_from_hex(&v.pk))).unwrap();
-      let sig = Signature::from_bytes(&Repr(arr_from_hex(&v.sig))).unwrap();
-      let pop = Signature::from_bytes(&Repr(arr_from_hex(&v.pop))).unwrap();
+      let pk = read_pk(&v.pk);
+      let sig = read_sig(&v.sig);
+      let pop = read_sig(&v.pop);
       assert_eq!(sk.public_key(), pk, "{v:?}");
       assert_eq!(sk.sign(&msg), sig, "{v:?}");
       assert_eq!(sk.prove_possession(), pop, "{v:?}");
@@ -284,15 +294,11 @@ mod tests {
   fn relic_aggregates() {
     for v in Corpus::open(env!("CARGO_MANIFEST_DIR"), "oracle_bls24_509_relic").vectors::<AggregateVector>("aggregate")
     {
-      let pks: Vec<PublicKey<Params>> = v
-        .pks
-        .iter()
-        .map(|pk| PublicKey::from_bytes(&Repr(arr_from_hex(pk))).unwrap())
-        .collect();
+      let pks: Vec<PublicKey<Params>> = v.pks.iter().map(|pk| read_pk(pk)).collect();
       let pks: Vec<&PublicKey<Params>> = pks.iter().collect();
       let msgs: Vec<Vec<u8>> = v.msgs.iter().map(|msg| vec_from_hex(msg)).collect();
       let msgs: Vec<&[u8]> = msgs.iter().map(Vec::as_slice).collect();
-      let sig = Signature::from_bytes(&Repr(arr_from_hex(&v.sig))).unwrap();
+      let sig = read_sig(&v.sig);
       let expected = match v.out {
         Verified::Valid => Ok(()),
         Verified::Invalid => Err(Error::VerifyFailed),
@@ -319,27 +325,19 @@ mod tests {
   fn relic_threshold() {
     for v in Corpus::open(env!("CARGO_MANIFEST_DIR"), "oracle_bls24_509_relic").vectors::<ThresholdVector>("threshold")
     {
-      let master: Vec<PublicKey<Params>> = v
-        .master_pks
-        .iter()
-        .map(|pk| PublicKey::from_bytes(&Repr(arr_from_hex(pk))).unwrap())
-        .collect();
+      let master: Vec<PublicKey<Params>> = v.master_pks.iter().map(|pk| read_pk(pk)).collect();
       let master: Vec<&PublicKey<Params>> = master.iter().collect();
       let msg = vec_from_hex(&v.msg);
       let mut shares = Vec::new();
       for ((id, pk), sig) in v.ids.iter().zip(&v.pk_shares).zip(&v.sig_shares) {
         let id = Fr::from_be_bytes_reduced(&vec_from_hex(id));
-        let pk = PublicKey::from_bytes(&Repr(arr_from_hex(pk))).unwrap();
-        let sig = Signature::from_bytes(&Repr(arr_from_hex(sig))).unwrap();
+        let pk = read_pk(pk);
+        let sig = read_sig(sig);
         assert_eq!(PublicKey::derive_share(&master, &id), Ok(pk), "{v:?}");
         assert_eq!(pk.verify(&msg, &sig), Ok(()));
         shares.push((id, sig));
       }
-      assert_eq!(
-        Signature::recover(&shares),
-        Ok(Signature::from_bytes(&Repr(arr_from_hex(&v.sig))).unwrap()),
-        "{v:?}"
-      );
+      assert_eq!(Signature::recover(&shares), Ok(read_sig(&v.sig)), "{v:?}");
     }
   }
 

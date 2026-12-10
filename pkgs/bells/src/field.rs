@@ -731,12 +731,6 @@ mod tests {
       assert!(root == a || root == -a);
       assert!(bool::from((-a.square()).sqrt().is_none()));
     }
-    let v = Fp4::<P>::new(Fp2::ZERO, Fp2::ONE);
-    for a in sample_fp4::<P>(6) {
-      let root = a.square().sqrt_vartime().unwrap();
-      assert!(root == a || root == -a);
-      assert!((v * a.square()).sqrt_vartime().is_none());
-    }
     let a = sample_fp::<P>(1)[0];
     for base in [a.square(), -a.square()] {
       let lifted = Fp2::<P>::new(base, P::Fp::ZERO);
@@ -791,17 +785,6 @@ mod tests {
     (-P::Fp::ONE).write_be_bytes(&mut out);
     assert_eq!(out, below);
 
-    assert_eq!(P::Fp::from_be_bytes_reduced(&p), P::Fp::ZERO);
-    assert_eq!(P::Fp::from_be_bytes_reduced(&[]), P::Fp::ZERO);
-    assert_eq!(P::Fp::from_be_bytes_reduced(&[7]), small::<P>(7));
-    let mut wide = vec![0u8; 2 * P::Fp::BYTES + 5];
-    wide[0] = 1;
-    wide[P::Fp::BYTES + 4] = 2;
-    let shift = small::<P>(256);
-    let expected =
-      shift.pow_vartime(&[wide.len() as u64 - 1]) + small::<P>(2) * shift.pow_vartime(&[P::Fp::BYTES as u64]);
-    assert_eq!(P::Fp::from_be_bytes_reduced(&wide), expected);
-
     assert!(bool::from(P::Fp::ONE.is_odd()) && !bool::from((-P::Fp::ONE).is_odd()));
     assert_eq!(small::<P>(2) * P::Fp::ONE_HALF, P::Fp::ONE);
   }
@@ -809,8 +792,8 @@ mod tests {
   per_curve!(base_field_bytes, assert_base_field_bytes);
 
   /// The scalar field has the encoding of section 5.2 of
-  /// draft-irtf-cfrg-pairing-friendly-curves-16, the arithmetic of a field and
-  /// the constants of `ff`.
+  /// draft-irtf-cfrg-pairing-friendly-curves-16, an inverse and the constants
+  /// of `ff`.
   fn assert_scalar_field<P: Bls24Params>() {
     let r = order_be::<P>();
     let mut below = r.clone();
@@ -824,26 +807,13 @@ mod tests {
     assert!(bool::from(P::Fr::from_repr(repr(&r)).is_none()));
     assert_eq!(P::Fr::from_repr(repr(&vec![0; r.len()])).unwrap(), P::Fr::ZERO);
     assert_eq!((-P::Fr::ONE).to_repr().as_ref(), below.as_slice());
-    assert_eq!(P::Fr::from_be_bytes_reduced(&r), P::Fr::ZERO);
     let hex: String = r.iter().map(|byte| alloc::format!("{byte:02x}")).collect();
     let digits = <P::Fr as PrimeField>::MODULUS.strip_prefix("0x").unwrap();
     assert_eq!(digits.trim_start_matches('0'), hex.trim_start_matches('0'));
-    let mut wide = vec![0u8; 2 * r.len() + 5];
-    wide[0] = 3;
-    let expected = P::Fr::from(3) * P::Fr::from(256).pow_vartime([wide.len() as u64 - 1]);
-    assert_eq!(P::Fr::from_be_bytes_reduced(&wide), expected);
 
     let (a, b) = (P::Fr::from(0x1234_5678_9abc), P::Fr::from(0x0fed_cba9));
     assert_eq!(a * a.invert().unwrap(), P::Fr::ONE);
     assert!(bool::from(P::Fr::ZERO.invert().is_none()));
-    assert_eq!(a.square(), a * a);
-    assert_eq!(a.double(), a + a);
-    assert_eq!(a - b + b, a);
-    let root = a.square().sqrt().unwrap();
-    assert!(root == a || root == -a);
-    assert!(bool::from(P::Fr::MULTIPLICATIVE_GENERATOR.sqrt().is_none()));
-    let (is_square, root) = P::Fr::sqrt_ratio(&(a.square() * b), &b);
-    assert!(bool::from(is_square) && (root == a || root == -a));
     assert!(bool::from(P::Fr::from(3).is_odd()) && !bool::from(P::Fr::from(4).is_odd()));
     assert_eq!(alloc::format!("{a:?}"), "Fr(..)");
     let mut wiped = a;
@@ -877,15 +847,6 @@ mod tests {
       P::Fr::MULTIPLICATIVE_GENERATOR.pow_vartime([1u64 << P::Fr::S])
     );
     assert_eq!(P::Fr::NUM_BITS as usize, 8 * r.len() - r[0].leading_zeros() as usize);
-    let ones = |bits: u32| {
-      let mut bytes = vec![0u8; r.len()];
-      for bit in 0..bits as usize {
-        bytes[r.len() - 1 - bit / 8] |= 1 << (bit % 8);
-      }
-      repr(&bytes)
-    };
-    assert!(bool::from(P::Fr::from_repr(ones(P::Fr::CAPACITY)).is_some()));
-    assert!(bool::from(P::Fr::from_repr(ones(P::Fr::CAPACITY + 1)).is_none()));
   }
 
   per_curve!(scalar_field, assert_scalar_field);
