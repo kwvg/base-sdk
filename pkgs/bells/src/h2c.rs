@@ -7,7 +7,7 @@
 //! Hashing to G1.
 
 use crate::curve::Projective;
-use crate::field::{Element, SignedField};
+use crate::field::Element;
 use crate::group::{G1Curve, G1};
 use crate::params::{BaseField, Bls24Params, Svdw};
 use crate::prelude::*;
@@ -126,6 +126,7 @@ pub(crate) fn hash_to_g1<P: Bls24Params>(message: &[u8], dst: &[u8]) -> G1<P> {
 mod tests {
   use super::*;
   use crate::curve::CurveSpec;
+  use crate::field::SignedField;
   use crate::tests::{per_curve, sample_fp, small};
 
   use dash_dev::{vec_from_hex, Corpus};

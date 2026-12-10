@@ -95,8 +95,9 @@ pub trait SignedField: Element {
   /// Writes [`Self::BYTES`] bytes, the highest coefficient first.
   fn write_be_bytes(&self, out: &mut [u8]);
 
-  /// Returns a square root, none for a non-square.
-  fn sqrt(&self) -> CtOption<Self>;
+  /// Returns a square root, none for a non-square, in time that varies with
+  /// the element.
+  fn sqrt_vartime(&self) -> Option<Self>;
 
   /// `sign_GF_p` over the coefficients of the element.
   ///
@@ -195,13 +196,27 @@ where
     self.c0.write_be_bytes(low);
   }
 
-  /// Takes roots of public values only, the coordinates of encoded points, so
-  /// it branches on its input.
-  fn sqrt(&self) -> CtOption<Self> {
-    match sqrt_vartime(self) {
-      Some(root) => CtOption::new(root, Choice::from(1)),
-      None => CtOption::new(Self::ZERO, Choice::from(0)),
+  /// The root by the norm and square roots in the base field.
+  fn sqrt_vartime(&self) -> Option<Self> {
+    let (a0, a1) = (self.c0, self.c1);
+    if bool::from(a1.is_zero()) {
+      if let Some(root) = a0.sqrt_vartime() {
+        return Some(Self::new(root, C::Base::ZERO));
+      }
+      let non_residue_inverse = Option::<C::Base>::from(C::mul_by_non_residue(C::Base::ONE).invert())?;
+      return (a0 * non_residue_inverse)
+        .sqrt_vartime()
+        .map(|root| Self::new(C::Base::ZERO, root));
     }
+    let s = self.norm().sqrt_vartime()?;
+    [(a0 + s) * C::Base::ONE_HALF, (a0 - s) * C::Base::ONE_HALF]
+      .into_iter()
+      .find_map(|candidate| {
+        let x = candidate.sqrt_vartime()?;
+        let inverse = Option::<C::Base>::from(x.double().invert())?;
+        let root = Self::new(x, a1 * inverse);
+        (root.square() == *self).then_some(root)
+      })
   }
 
   fn is_larger_than_negative(&self) -> Choice {
@@ -211,31 +226,6 @@ where
       self.c1.is_zero(),
     )
   }
-}
-
-/// Returns a square root of `a`, by the norm and square roots in the base
-/// field.
-fn sqrt_vartime<C: QuadraticConfig>(a: &Quadratic<C>) -> Option<Quadratic<C>>
-where
-  C::Base: SignedField,
-{
-  let (a0, a1) = (a.c0, a.c1);
-  if bool::from(a1.is_zero()) {
-    if let Some(root) = Option::<C::Base>::from(a0.sqrt()) {
-      return Some(Quadratic::new(root, C::Base::ZERO));
-    }
-    let non_residue_inverse = Option::<C::Base>::from(C::mul_by_non_residue(C::Base::ONE).invert())?;
-    return Option::<C::Base>::from((a0 * non_residue_inverse).sqrt()).map(|root| Quadratic::new(C::Base::ZERO, root));
-  }
-  let s = Option::<C::Base>::from(a.norm().sqrt())?;
-  [(a0 + s) * C::Base::ONE_HALF, (a0 - s) * C::Base::ONE_HALF]
-    .into_iter()
-    .find_map(|candidate| {
-      let x = Option::<C::Base>::from(candidate.sqrt())?;
-      let inverse = Option::<C::Base>::from(x.double().invert())?;
-      let root = Quadratic::new(x, a1 * inverse);
-      (root.square() == *a).then_some(root)
-    })
 }
 
 /// Returns the number big-endian `bytes` are, for bytes that fit `Uint<L>`.
@@ -494,10 +484,8 @@ impl<P: Bls24Params, const L: usize> SignedField for Fp<P, L> {
     write_be(&self.0, out);
   }
 
-  /// The power to `(p + 1) / 4`, timed by the public exponent alone.
-  fn sqrt(&self) -> CtOption<Self> {
-    let root = Self(self.0.pow_vartime(&Self::SQRT_EXPONENT));
-    CtOption::new(root, root.square().ct_eq(self))
+  fn sqrt_vartime(&self) -> Option<Self> {
+    self.sqrt().into()
   }
 
   fn is_larger_than_negative(&self) -> Choice {
@@ -559,6 +547,12 @@ impl<P: Bls24Params, const L: usize> BaseField for Fp<P, L> {
 
   fn from_be_bytes_reduced(bytes: &[u8]) -> Self {
     Self(reduce_be(bytes, Self::BYTES))
+  }
+
+  /// The power to `(p + 1) / 4`, timed by the public exponent alone.
+  fn sqrt(&self) -> CtOption<Self> {
+    let root = Self(self.0.pow_vartime(&Self::SQRT_EXPONENT));
+    CtOption::new(root, root.square().ct_eq(self))
   }
 
   fn is_odd(&self) -> Choice {
@@ -758,21 +752,21 @@ mod tests {
     }
     let v = Fp4::<P>::new(Fp2::ZERO, Fp2::ONE);
     for a in sample_fp4::<P>(6) {
-      let root = a.square().sqrt().unwrap();
+      let root = a.square().sqrt_vartime().unwrap();
       assert!(root == a || root == -a);
-      assert!(bool::from((v * a.square()).sqrt().is_none()));
+      assert!((v * a.square()).sqrt_vartime().is_none());
     }
     let a = sample_fp::<P>(1)[0];
     for base in [a.square(), -a.square()] {
       let lifted = Fp2::<P>::new(base, P::Fp::ZERO);
-      assert_eq!(lifted.sqrt().unwrap().square(), lifted);
+      assert_eq!(lifted.sqrt_vartime().unwrap().square(), lifted);
     }
     let b = sample_fp4::<P>(1)[0].c0;
     for base in [b.square(), (Fp2::ONE + Fp2::new(P::Fp::ZERO, P::Fp::ONE)) * b.square()] {
       let lifted = Fp4::<P>::new(base, Fp2::ZERO);
-      assert_eq!(lifted.sqrt().unwrap().square(), lifted);
+      assert_eq!(lifted.sqrt_vartime().unwrap().square(), lifted);
     }
-    assert_eq!(Fp4::<P>::ZERO.sqrt().unwrap(), Fp4::ZERO);
+    assert_eq!(Fp4::<P>::ZERO.sqrt_vartime().unwrap(), Fp4::ZERO);
   }
 
   per_curve!(square_roots, assert_square_roots);
@@ -933,7 +927,7 @@ mod tests {
       let power = a.pow_vartime(&half);
       let power = power.frobenius() * power;
       let power = power.frobenius().frobenius() * power;
-      let root = Option::<Fp4<P>>::from(a.sqrt());
+      let root = a.sqrt_vartime();
       assert_eq!(root.is_some(), power == Fp4::ONE, "{a:?}");
       assert!(root.is_none_or(|root| root.square() == a), "{a:?}");
     }

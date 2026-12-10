@@ -12,7 +12,7 @@ use crate::prelude::*;
 use digest::block_api::{BlockSizeUser, EagerHash};
 use digest::Digest;
 use ff::PrimeField;
-use subtle::Choice;
+use subtle::{Choice, CtOption};
 use zeroize::Zeroize;
 
 use core::fmt::Debug;
@@ -72,6 +72,9 @@ pub trait BaseField: SignedField {
 
   /// Returns the number big-endian `bytes` are, modulo the modulus.
   fn from_be_bytes_reduced(bytes: &[u8]) -> Self;
+
+  /// Returns a square root in constant time, none for a non-square.
+  fn sqrt(&self) -> CtOption<Self>;
 
   /// `sgn0`, whether the number is odd.
   ///
