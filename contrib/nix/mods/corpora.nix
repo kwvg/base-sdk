@@ -1,4 +1,4 @@
-# Build dependencies of the C++ programs that write test corpora
+# Build dependencies of the C++ and Go programs that write test corpora
 
 { pkgs }:
 
@@ -7,6 +7,7 @@
     pkgs.boost
     pkgs.cmake
     pkgs.gmp
+    pkgs.go
     pkgs.nlohmann_json
   ];
 }
