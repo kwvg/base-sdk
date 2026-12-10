@@ -45,7 +45,7 @@ pub trait EncodedCurve: CurveSpec {
 /// Returns the point with abscissa `x` and ordinate of sign `s_bit`, steps 6
 /// and 7 of `octets_to_point`. The point may lie outside the group.
 pub(crate) fn lift_x<C: CurveSpec>(x: C::Base, s_bit: bool) -> Result<Projective<C>, Error> {
-  let y = Option::<C::Base>::from((x.square() * x + C::b()).sqrt()).ok_or(Error::NotOnCurve)?;
+  let y = Option::<C::Base>::from((x.square() * x + C::B).sqrt()).ok_or(Error::NotOnCurve)?;
   if bool::from(y.is_larger_than_negative()) == s_bit {
     Ok(Projective::from_affine(x, y))
   } else {

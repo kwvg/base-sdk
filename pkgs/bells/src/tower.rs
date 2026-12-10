@@ -8,13 +8,13 @@
 
 use crate::field::{Element, Quadratic, QuadraticConfig};
 use crate::macros::impl_coefficient_ops;
-use crate::params::Bls24Params;
+use crate::params::{BaseField, Bls24Params};
 
 use subtle::{Choice, ConditionallySelectable, ConstantTimeEq, CtOption};
 
 use core::fmt::Debug;
 use core::marker::PhantomData;
-use core::ops::{Add, Mul, Neg, Sub};
+use core::ops::Mul;
 
 /// `Fp2 = Fp[u] / (u^2 + 1)` over the base field of `P`.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
@@ -70,14 +70,15 @@ impl<P: Bls24Params> Fp4<P> {
 
   /// Returns the power to `p`.
   pub(crate) fn frobenius(&self) -> Self {
-    let [v0, v1] = P::FROBENIUS_V;
+    let [v0, v1] = P::Fp::FROBENIUS_V;
     Self::new(self.c0.conjugate(), self.c1.conjugate() * Fp2::new(v0, v1))
   }
 }
 
 /// Returns `w^(k * (p - 1))` for `k` from 0 to 5.
 pub(crate) fn frobenius_w_powers<P: Bls24Params>() -> [Fp4<P>; 6] {
-  let w = Fp4::from_coefficients(P::FROBENIUS_W);
+  let [w0, w1] = P::Fp::FROBENIUS_W;
+  let w = Fp4::new(Fp2::ZERO, Fp2::new(w0, w1));
   let mut powers = [Fp4::ONE; 6];
   for k in 1..6 {
     powers[k] = powers[k - 1] * w;

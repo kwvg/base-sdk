@@ -28,7 +28,7 @@ struct Line<P: Bls24Params> {
 impl<P: Bls24Params> Projective<G2Curve<P>> {
   /// Doubles the point and returns the tangent at it.
   fn double_with_line(&mut self) -> Line<P> {
-    let b = G2Curve::<P>::b();
+    let b = G2Curve::<P>::B;
     let a = (self.x * self.y).mul_by_fp(P::Fp::ONE_HALF);
     let y_squared = self.y.square();
     let z_squared = self.z.square();

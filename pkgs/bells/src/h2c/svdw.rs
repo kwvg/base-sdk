@@ -9,39 +9,32 @@
 use crate::curve::Projective;
 use crate::field::{Element, SignedField};
 use crate::group::G1Curve;
-use crate::params::{BaseField, Bls24Params};
+use crate::params::{BaseField, Bls24Params, Svdw};
 
 use subtle::{ConditionallySelectable, ConstantTimeEq};
 
-/// Returns the point `u` maps to, for `A = 0`. The map runs in constant time
-/// and its point may lie outside G1.
+/// `map_to_curve_svdw` for `A = 0`. The map runs in constant time and its
+/// point may lie outside G1.
 ///
 /// # References
 ///
-/// - Section 6.6.1, "Shallue-van de Woestijne Method", RFC 9380 <https://datatracker.ietf.org/doc/rfc9380>
+/// - Appendix F.1, "Shallue-van de Woestijne Method", RFC 9380 <https://datatracker.ietf.org/doc/rfc9380>
 pub(crate) fn map_to_curve<P: Bls24Params>(u: P::Fp) -> Projective<G1Curve<P>> {
-  let z = P::MAP_Z;
-  let g = |x: P::Fp| x.square() * x + P::B;
-  let c1 = g(z);
-  let c2 = -(z * P::Fp::ONE_HALF);
-  let three_z2 = P::Fp::small(3) * z.square();
+  let Svdw { z, c1, c2, c3, c4 } = P::Fp::SVDW;
+  let g = |x: P::Fp| x.square() * x + P::Fp::B;
 
   let tv1 = u.square() * c1;
   let tv2 = P::Fp::ONE + tv1;
   let tv1 = P::Fp::ONE - tv1;
-  // One inversion gives `tv3` and `c4 = -4 * c1 / three_z2` of the map.
-  let inverse = (tv1 * tv2 * three_z2).invert().unwrap_or(P::Fp::ZERO);
-  let tv3 = inverse * three_z2;
-  let c4 = -(c1.double().double()) * inverse * tv1 * tv2;
-  let tv4 = u * tv1 * tv3 * P::MAP_C3;
+  let tv3 = (tv1 * tv2).invert().unwrap_or(P::Fp::ZERO);
+  let tv4 = u * tv1 * tv3 * c3;
   let x1 = c2 - tv4;
-  let x2 = c2 + tv4;
-  let x3 = z + c4 * (tv2.square() * tv3).square();
-
   let e1 = g(x1).sqrt().is_some();
+  let x2 = c2 + tv4;
   let e2 = g(x2).sqrt().is_some() & !e1;
-  let x = P::Fp::conditional_select(&x3, &x2, e2);
-  let x = P::Fp::conditional_select(&x, &x1, e1);
+  let x3 = (tv2.square() * tv3).square() * c4 + z;
+  let x = P::Fp::conditional_select(&x3, &x1, e1);
+  let x = P::Fp::conditional_select(&x, &x2, e2);
   let y = g(x).sqrt().unwrap_or(P::Fp::ZERO);
   let y = P::Fp::conditional_select(&-y, &y, u.is_odd().ct_eq(&y.is_odd()));
   Projective::from_affine(x, y)
@@ -58,7 +51,7 @@ mod tests {
 
   /// `Z` of the search of RFC 9380, appendix H.1, for `A = 0`.
   fn find_z<P: Bls24Params>() -> P::Fp {
-    let g = |x: P::Fp| x.square() * x + P::B;
+    let g = |x: P::Fp| x.square() * x + P::Fp::B;
     let meets = |z: P::Fp| {
       let h = -(P::Fp::small(3) * z.square()) * (P::Fp::small(4) * g(z)).invert().unwrap_or(P::Fp::ZERO);
       !bool::from(g(z).is_zero() | h.is_zero())
@@ -71,17 +64,19 @@ mod tests {
       .unwrap()
   }
 
-  /// `Z` is the first the search of RFC 9380, appendix H.1, finds and `c3`
-  /// the root of section 6.6.1 with `sgn0(c3) = 0`. The map lands on the
-  /// curve with the parity of `u`, the inputs where `inv0` sees zero included.
+  /// `Z` is the first the search of RFC 9380, appendix H.1, finds and the
+  /// constants are those of appendix F.1. The map lands on the curve with the
+  /// parity of `u`, the inputs where `inv0` sees zero included.
   fn assert_svdw<P: Bls24Params>() {
-    let g = |x: P::Fp| x.square() * x + P::B;
-    let z = P::MAP_Z;
+    let g = |x: P::Fp| x.square() * x + P::Fp::B;
+    let Svdw { z, c1, c2, c3, c4 } = P::Fp::SVDW;
+    let three_z2 = P::Fp::small(3) * z.square();
     assert_eq!(find_z::<P>(), z);
-    assert_eq!(P::MAP_C3.square(), -(g(z) * P::Fp::small(3) * z.square()));
-    assert!(!bool::from(P::MAP_C3.is_odd()));
+    assert_eq!((c1, c2.double()), (g(z), -z));
+    assert_eq!(c3.square(), -(c1 * three_z2));
+    assert!(!bool::from(c3.is_odd()));
+    assert_eq!(c4 * three_z2, -c1.double().double());
 
-    let c1 = g(z);
     let exceptional = [c1, -c1]
       .into_iter()
       .filter_map(|c| Option::from(c.invert().and_then(|inverse| inverse.sqrt())));

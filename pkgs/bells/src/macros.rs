@@ -10,7 +10,7 @@
 /// struct of field elements.
 macro_rules! impl_coefficient_ops {
   ([$($gen:tt)*] $ty:ty { $($c:ident),+ }) => {
-    impl<$($gen)*> Add for $ty {
+    impl<$($gen)*> ::core::ops::Add for $ty {
       type Output = Self;
 
       fn add(self, rhs: Self) -> Self {
@@ -18,7 +18,7 @@ macro_rules! impl_coefficient_ops {
       }
     }
 
-    impl<$($gen)*> Sub for $ty {
+    impl<$($gen)*> ::core::ops::Sub for $ty {
       type Output = Self;
 
       fn sub(self, rhs: Self) -> Self {
@@ -26,7 +26,7 @@ macro_rules! impl_coefficient_ops {
       }
     }
 
-    impl<$($gen)*> Neg for $ty {
+    impl<$($gen)*> ::core::ops::Neg for $ty {
       type Output = Self;
 
       fn neg(self) -> Self {
@@ -61,7 +61,7 @@ macro_rules! impl_monty_ops {
     $crate::macros::impl_monty_ops!(@binary [$($gen)*] $ty: Sub sub);
     $crate::macros::impl_monty_ops!(@binary [$($gen)*] $ty: Mul mul);
 
-    impl<$($gen)*> Neg for $ty {
+    impl<$($gen)*> ::core::ops::Neg for $ty {
       type Output = Self;
 
       fn neg(self) -> Self {
@@ -82,7 +82,7 @@ macro_rules! impl_monty_ops {
     }
   };
   (@binary [$($gen:tt)*] $ty:ty: $op:ident $method:ident) => {
-    impl<$($gen)*> $op for $ty {
+    impl<$($gen)*> ::core::ops::$op for $ty {
       type Output = Self;
 
       fn $method(self, rhs: Self) -> Self {

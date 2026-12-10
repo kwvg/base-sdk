@@ -25,18 +25,12 @@ impl Bls24Params for Params {
   const SEED: i64 = consts::SEED;
   const SCALAR_GENERATOR: u32 = consts::SCALAR_GENERATOR;
   const TWIST: Twist = Twist::D;
-  const B: Fp = consts::B;
-  const B_TWIST: [Fp; 4] = consts::B_TWIST;
+  const B: i64 = consts::B;
   const G1_GENERATOR: [Fp; 2] = consts::G1_GENERATOR;
   const G2_GENERATOR: [[Fp; 4]; 2] = consts::G2_GENERATOR;
-  const BETA: Fp = consts::BETA;
-  const FROBENIUS_V: [Fp; 2] = consts::FROBENIUS_V;
-  const FROBENIUS_W: [Fp; 4] = consts::FROBENIUS_W;
 
   type ExpandHash = sha2::Sha384;
   const SECURITY_BITS: usize = 192;
-  const MAP_Z: Fp = consts::SVDW_Z;
-  const MAP_C3: Fp = consts::SVDW_C3;
   const SIG_DST: &'static [u8] = b"BLS_SIG_BLS24509G1_XMD:SHA-384_SVDW_RO_POP_";
   const POP_DST: &'static [u8] = b"BLS_POP_BLS24509G1_XMD:SHA-384_SVDW_RO_POP_";
 

@@ -25,7 +25,7 @@ pub trait CurveSpec: 'static + Copy + Debug + Default + Eq + core::hash::Hash + 
   type Scalar: ScalarField;
 
   /// `b` of the curve.
-  fn b() -> Self::Base;
+  const B: Self::Base;
 }
 
 /// The point `(x / z, y / z)`, or the point at infinity when `z` is zero.
@@ -72,7 +72,7 @@ impl<C: CurveSpec> Projective<C> {
   pub(crate) fn is_on_curve(&self) -> Choice {
     let z_squared = self.z.square();
     let lhs = self.y.square() * self.z;
-    let rhs = self.x.square() * self.x + C::b() * z_squared * self.z;
+    let rhs = self.x.square() * self.x + C::B * z_squared * self.z;
     lhs.ct_eq(&rhs) | (self.x.is_zero() & self.z.is_zero())
   }
 
@@ -82,8 +82,7 @@ impl<C: CurveSpec> Projective<C> {
 
   /// Returns `3 b a`.
   fn mul_by_3b(a: C::Base) -> C::Base {
-    let b3 = C::b().double() + C::b();
-    a * b3
+    a * (C::B.double() + C::B)
   }
 
   /// Returns the sum, by algorithm 7 of Renes, Costello and Batina, complete

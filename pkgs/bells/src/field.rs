@@ -7,11 +7,11 @@
 //! Prime fields and quadratic extensions of a BLS24 curve.
 
 use crate::macros::{impl_coefficient_ops, impl_monty_ops};
-use crate::params::{BaseField, Bls24Params, ScalarField};
+use crate::params::{BaseField, Bls24Params, ScalarField, Svdw, Twist};
 use crate::util::Repr;
 
 use crypto_bigint::modular::{ConstMontyForm, ConstMontyParams, ConstPrimeMontyParams, FixedMontyParams, PrimeParams};
-use crypto_bigint::Uint;
+use crypto_bigint::{JacobiSymbol, Limb, NonZero, Uint};
 use ff::{Field, PrimeField};
 use rand_core::TryRng;
 use subtle::{Choice, ConditionallySelectable, ConstantTimeEq, ConstantTimeGreater, CtOption};
@@ -20,7 +20,7 @@ use zeroize::Zeroize;
 use core::fmt::{Debug, Formatter, Result as FmtResult};
 use core::hash::Hash;
 use core::marker::PhantomData;
-use core::ops::{Add, Mul, Neg, Sub};
+use core::ops;
 
 /// An element of the base field or of one of its extensions.
 pub trait Element:
@@ -34,10 +34,10 @@ pub trait Element:
   + Sync
   + ConditionallySelectable
   + ConstantTimeEq
-  + Add<Output = Self>
-  + Sub<Output = Self>
-  + Mul<Output = Self>
-  + Neg<Output = Self>
+  + ops::Add<Output = Self>
+  + ops::Sub<Output = Self>
+  + ops::Mul<Output = Self>
+  + ops::Neg<Output = Self>
 {
   const ZERO: Self;
   const ONE: Self;
@@ -130,7 +130,7 @@ impl<C: QuadraticConfig> Quadratic<C> {
 
 impl_coefficient_ops!([C: QuadraticConfig] Quadratic<C> { c0, c1 });
 
-impl<C: QuadraticConfig> Mul for Quadratic<C> {
+impl<C: QuadraticConfig> ops::Mul for Quadratic<C> {
   type Output = Self;
 
   fn mul(self, rhs: Self) -> Self {
@@ -307,6 +307,72 @@ impl<P: Bls24Params, const L: usize> Fp<P, L> {
     self.0.retrieve()
   }
 
+  /// Returns a small number in Montgomery form.
+  const fn monty(value: i64) -> ConstMontyForm<Prime<P>, L> {
+    let magnitude = ConstMontyForm::new(&Uint::from_u64(value.unsigned_abs()));
+    if value < 0 {
+      magnitude.neg()
+    } else {
+      magnitude
+    }
+  }
+
+  /// Returns `(1 + u)^exp` as the coefficients of `c0 + c1 u`. As
+  /// `(1 + u)^2 = 2 u`, the power is `(2 u)^(exp / 2)` times `1` or `1 + u`.
+  const fn pow_of_one_plus_u(exp: &Uint<L>) -> [Self; 2] {
+    let (halved, zero) = (exp.shr_vartime(1), ConstMontyForm::ZERO);
+    let scale = Self::monty(2).pow_vartime(&halved);
+    let [c0, c1] = match halved.as_words()[0] % 4 {
+      0 => [scale, zero],
+      1 => [zero, scale],
+      2 => [scale.neg(), zero],
+      _ => [zero, scale.neg()],
+    };
+    if exp.as_words()[0] % 2 == 1 {
+      [Self(c0.sub(&c1)), Self(c0.add(&c1))]
+    } else {
+      [Self(c0), Self(c1)]
+    }
+  }
+
+  /// Returns `x^3 + b`.
+  const fn g(x: ConstMontyForm<Prime<P>, L>) -> ConstMontyForm<Prime<P>, L> {
+    x.square().mul(&x).add(&Self::monty(P::B))
+  }
+
+  /// Returns the constants of the map for `Z = z`, none when `z` fails a
+  /// criterion of section 6.6.1 of RFC 9380.
+  const fn svdw(z: i64) -> Option<Svdw<Self>> {
+    let z = Self::monty(z);
+    let (c1, c2) = (Self::g(z), z.div_by_2().neg());
+    let three_z2 = z.square().mul(&Self::monty(3));
+    let c4 = c1
+      .double()
+      .double()
+      .neg()
+      .mul(&three_z2.invert().expect_copied("Z is nonzero"));
+    // Criteria 1 to 3 ask that `1 / c4` is a nonzero square.
+    let meets = matches!(c4.jacobi_symbol_vartime(), JacobiSymbol::One)
+      && !(matches!(c1.jacobi_symbol_vartime(), JacobiSymbol::MinusOne)
+        && matches!(Self::g(c2).jacobi_symbol_vartime(), JacobiSymbol::MinusOne));
+    if !meets {
+      return None;
+    }
+    let c3 = c1.mul(&three_z2).neg().pow_vartime(&Self::SQRT_EXPONENT);
+    let c3 = if c3.retrieve().as_words()[0] % 2 == 1 {
+      c3.neg()
+    } else {
+      c3
+    };
+    Some(Svdw {
+      z: Self(z),
+      c1: Self(c1),
+      c2: Self(c2),
+      c3: Self(c3),
+      c4: Self(c4),
+    })
+  }
+
   /// Returns the number big-endian `bytes` are, for at most `BYTES` bytes.
   fn read_short(bytes: &[u8]) -> Self {
     Self(ConstMontyForm::new(&uint_from_be(bytes)))
@@ -367,6 +433,49 @@ impl<P: Bls24Params, const L: usize> BaseField for Fp<P, L> {
       "the flags of an encoding fit above the prime"
     );
     bytes
+  };
+
+  const B: Self = Self(Self::monty(P::B));
+
+  const TWIST_B: [Self; 4] = {
+    let half = Self(Self::B.0.div_by_2());
+    match P::TWIST {
+      // `1 / v` is `(1 - u) v / 2`.
+      Twist::D => [Self::ZERO, Self::ZERO, half, Self(half.0.neg())],
+      Twist::M => [Self::ZERO, Self::ZERO, Self::B, Self::ZERO],
+    }
+  };
+
+  /// `(t / f - 1) / 2`, for the trace `t = u + 1` and the `f` of
+  /// `4 p = t^2 + 3 f^2`.
+  const BETA: Self = {
+    let (one, u) = (ConstMontyForm::ONE, Self::monty(P::SEED));
+    let three_f = u.sub(&one).mul(&u.square().square().double().sub(&one));
+    let f_inverse = Self::monty(3).mul(&three_f.invert().expect_copied("f is nonzero"));
+    Self(u.add(&one).mul(&f_inverse).sub(&one).div_by_2())
+  };
+
+  /// `(1 + u)^((p - 1) / 2)`
+  const FROBENIUS_V: [Self; 2] = Self::pow_of_one_plus_u(&Self::HALF);
+
+  /// `(1 + u)^((p - 7) / 12)`, as `w^6 = v` and `p` is `7 mod 12`.
+  const FROBENIUS_W: [Self; 2] = {
+    let (quotient, remainder) = Self::MODULUS.div_rem_limb(NonZero::<Limb>::new_unwrap(Limb(12)));
+    assert!(remainder.0 == 7, "the prime is 7 mod 12");
+    Self::pow_of_one_plus_u(&quotient)
+  };
+
+  const SVDW: Svdw<Self> = {
+    let mut ctr = 1;
+    loop {
+      if let Some(map) = Self::svdw(ctr) {
+        break map;
+      }
+      if let Some(map) = Self::svdw(-ctr) {
+        break map;
+      }
+      ctr += 1;
+    }
   };
 
   fn small(value: u64) -> Self {

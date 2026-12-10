@@ -38,19 +38,7 @@ pub(super) const SEED: i64 = -0x800000ffff801;
 /// - Table 1, "Attractive Subfamilies of BLS Curves for Implementing
 ///   High-Security Pairings", IACR ePrint 2011/465
 ///   <https://eprint.iacr.org/2011/465>
-pub(super) const B: Fp = Fp::from_u64(1);
-
-/// `b / v`, the coefficient of the D-type twist of G2.
-///
-/// # References
-///
-/// - `B24_P509_B0` to `B24_P509_B3` of RELIC <https://github.com/relic-toolkit/relic/blob/97db921b/src/epx/relic_ep4_curve.c#L162-L165>
-pub(super) const B_TWIST: [Fp; 4] = [
-  Fp::from_be_hex("00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"),
-  Fp::from_be_hex("00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"),
-  Fp::from_be_hex("0aaaab7fff9ce54dfe76f95a7ce0767b65c56424ae8c3f4619750081f008485db13742dfbe0c507867e5ae3038dd69e97731de83b746c980509e88c6dc5fe956"),
-  Fp::from_be_hex("0aaaab7fff9ce54dfe76f95a7ce0767b65c56424ae8c3f4619750081f008485db13742dfbe0c507867e5ae3038dd69e97731de83b746c980509e88c6dc5fe955"),
-];
+pub(super) const B: i64 = 1;
 
 /// The generator of G1.
 ///
@@ -78,37 +66,6 @@ pub(super) const G2_GENERATOR: [[Fp; 4]; 2] = [[
   Fp::from_be_hex("02524e0f4325868a6ddca6ad2bbab86de591215578610d034c30474ed2ef75c8a24b6c1fa06796bff421ffbb99039ac007977b29c657836fe0560a5377ffbf9f"),
   Fp::from_be_hex("0ea98163611e033550f5221eecc454cb6ad046bd547c25d4b75ada44137c794b8a9b2f2d908c573ea3568fc3467c28960fab660e49df297363f3dca0c7e1d77b"),
 ]];
-
-/// The cube root of unity of the G1 subgroup check.
-pub(super) const BETA: Fp = Fp::from_be_hex("0000000000000800008fffbc8bfb95c10064573d512e7608eb809f8837210349069202fc5b46ce35e046a9e458e94683bc19e53f7c63f39dedd94e1dd77d3808");
-
-/// `v^(p - 1)`
-pub(super) const FROBENIUS_V: [Fp; 2] = [
-  Fp::from_be_hex("11e5521bcb21ac3ea8765fdb8a940d9109b4ab1b09723aeae29c73a11e3c586852ec3121d438c2f805c28ebd0522ee2e10f8712f13f86a40f288d055f9920189"),
-  Fp::from_be_hex("11e5521bcb21ac3ea8765fdb8a940d9109b4ab1b09723aeae29c73a11e3c586852ec3121d438c2f805c28ebd0522ee2e10f8712f13f86a40f288d055f9920189"),
-];
-
-/// `w^(p - 1)`
-pub(super) const FROBENIUS_W: [Fp; 4] = [
-  Fp::from_be_hex("00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"),
-  Fp::from_be_hex("00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"),
-  Fp::from_be_hex("035ba538b2da929924763dc2e1e85137426f3c2d9950aca22ba572215aa506e8d7fae80e810c85bc994aa862afe639b646cd7a325595f5b97324f5cf05c240c5"),
-  Fp::from_be_hex("11f9b1c74c5f3802d877b4f217d89bbf891b8c1bc3c7d1ea07448ee2856b89d28a739db0fb0c1b343680b3fdc1d49a1ca79642d518f79d472e181bbeb2fd91e6"),
-];
-
-/// `Z` of the Shallue-van de Woestijne map.
-///
-/// # References
-///
-/// - Appendix H.1, "Finding Z for the Shallue-van de Woestijne Map", RFC 9380 <https://datatracker.ietf.org/doc/rfc9380>
-pub(super) const SVDW_Z: Fp = Fp::from_be_hex("00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002");
-
-/// `c3` of the Shallue-van de Woestijne map, with `sgn0(c3) = 0`.
-///
-/// # References
-///
-/// - Section 6.6.1, "Shallue-van de Woestijne Method", RFC 9380 <https://datatracker.ietf.org/doc/rfc9380>
-pub(super) const SVDW_C3: Fp = Fp::from_be_hex("000000000000600006bffcd68fcb050c04b416dfce2d886b0a077a62958c276c4ed823d44751aa86834ff6b42aef4e2cd136bef9d4af6b67262fa96619dea066");
 
 #[cfg(test)]
 mod tests {

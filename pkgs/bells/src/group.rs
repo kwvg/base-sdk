@@ -41,9 +41,7 @@ impl<P: Bls24Params> CurveSpec for G1Curve<P> {
   type Base = P::Fp;
   type Scalar = P::Fr;
 
-  fn b() -> P::Fp {
-    P::B
-  }
+  const B: P::Fp = P::Fp::B;
 }
 
 impl<P: Bls24Params> EncodedCurve for G1Curve<P> {
@@ -61,7 +59,7 @@ impl<P: Bls24Params> EncodedCurve for G1Curve<P> {
   fn is_torsion_free(point: &Projective<Self>) -> bool {
     let product = (0..4).fold(*point, |product, _| product.mul_vartime(P::SEED));
     let image = Projective {
-      x: point.x * P::BETA,
+      x: point.x * P::Fp::BETA,
       y: -point.y,
       z: point.z,
     };
@@ -106,9 +104,7 @@ impl<P: Bls24Params> CurveSpec for G2Curve<P> {
   type Base = Fp4<P>;
   type Scalar = P::Fr;
 
-  fn b() -> Fp4<P> {
-    Fp4::from_coefficients(P::B_TWIST)
-  }
+  const B: Fp4<P> = Fp4::from_coefficients(P::Fp::TWIST_B);
 }
 
 impl<P: Bls24Params> EncodedCurve for G2Curve<P> {

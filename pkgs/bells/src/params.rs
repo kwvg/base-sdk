@@ -26,13 +26,52 @@ pub enum Twist {
   M,
 }
 
-/// The base field of a curve.
+/// The constants of the Shallue-van de Woestijne map to a curve.
+///
+/// # References
+///
+/// - Appendix F.1, "Shallue-van de Woestijne Method", RFC 9380 <https://datatracker.ietf.org/doc/rfc9380>
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct Svdw<F> {
+  /// `Z`, the first that the search of appendix H.1 finds.
+  pub(crate) z: F,
+  /// `g(Z)`
+  pub(crate) c1: F,
+  /// `-Z / 2`
+  pub(crate) c2: F,
+  /// `sqrt(-g(Z) * 3 * Z^2)`, with `sgn0(c3) = 0`.
+  pub(crate) c3: F,
+  /// `-4 * g(Z) / (3 * Z^2)`
+  pub(crate) c4: F,
+}
+
+/// The base field of a curve, with the constants that follow from the seed,
+/// `b` and the twist of the curve.
 pub trait BaseField: SignedField {
   /// Bytes of an encoded element.
   const BYTES: usize;
 
   /// Bits of the modulus, `ceil(log2(p))`.
   const BITS: usize;
+
+  /// `b` of `y^2 = x^3 + b`.
+  const B: Self;
+
+  /// `b` of the twist, as the coefficients of `(c0 + c1 u) + (c2 + c3 u) v`.
+  const TWIST_B: [Self; 4];
+
+  /// The cube root of unity for which `(BETA * x, y)` is `-u^4` times `(x, y)`
+  /// on G1.
+  const BETA: Self;
+
+  /// `v^(p - 1)`, an element of `Fp2`.
+  const FROBENIUS_V: [Self; 2];
+
+  /// `w^(p - 1) / v`, an element of `Fp2`.
+  const FROBENIUS_W: [Self; 2];
+
+  /// The constants of the map to the curve.
+  const SVDW: Svdw<Self>;
 
   /// Returns the element of a small number.
   fn small(value: u64) -> Self;
@@ -72,7 +111,8 @@ pub trait Repr: Copy + Default + Send + Sync + 'static + AsRef<[u8]> + AsMut<[u8
 
 impl<T: Copy + Default + Send + Sync + 'static + AsRef<[u8]> + AsMut<[u8]> + Debug + Eq> Repr for T {}
 
-/// The parameters of one BLS24 curve.
+/// The definition of one BLS24 curve, by its seed, `b`, twist, generators and
+/// ciphersuite.
 ///
 /// The seed `u` gives the group order `r = u^8 - u^4 + 1` and the prime
 /// `p = (u - 1)^2 r / 3 + u`, which is `3 mod 4`.
@@ -97,32 +137,17 @@ pub trait Bls24Params:
   const TWIST: Twist;
 
   /// `b` of `y^2 = x^3 + b`.
-  const B: Self::Fp;
-  /// `b` of the twist, as the coefficients of `(c0 + c1 u) + (c2 + c3 u) v`.
-  const B_TWIST: [Self::Fp; 4];
+  const B: i64;
 
   /// The generator of G1.
   const G1_GENERATOR: [Self::Fp; 2];
   /// The generator of G2, each coordinate as four coefficients.
   const G2_GENERATOR: [[Self::Fp; 4]; 2];
 
-  /// The cube root of unity for which `(BETA * x, y)` is `-u^4` times `(x, y)`
-  /// on G1.
-  const BETA: Self::Fp;
-
-  /// `v^(p - 1)`, an element of `Fp2`.
-  const FROBENIUS_V: [Self::Fp; 2];
-  /// `w^(p - 1)`, an element of `Fp4`.
-  const FROBENIUS_W: [Self::Fp; 4];
-
   /// The hash of `expand_message_xmd`.
   type ExpandHash: Digest + BlockSizeUser;
   /// The security level `k` of `hash_to_field`.
   const SECURITY_BITS: usize;
-  /// `Z` of the Shallue-van de Woestijne map.
-  const MAP_Z: Self::Fp;
-  /// `c3` of the Shallue-van de Woestijne map.
-  const MAP_C3: Self::Fp;
   /// The domain separation tag of signatures.
   const SIG_DST: &'static [u8];
   /// The domain separation tag of proofs of possession.
