@@ -46,7 +46,7 @@ pub(crate) fn hash_to_g1<P: Bls24Params>(message: &[u8], dst: &[u8]) -> G1<P> {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::encoding::EncodedCurve;
+  use crate::curve::CurveSpec;
 
   use crate::tests::per_curve;
 

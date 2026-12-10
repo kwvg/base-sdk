@@ -12,7 +12,7 @@ use crate::prelude::*;
 use digest::block_api::{BlockSizeUser, EagerHash};
 use digest::Digest;
 use ff::PrimeField;
-use subtle::{Choice, CtOption};
+use subtle::Choice;
 use zeroize::Zeroize;
 
 use core::fmt::Debug;
@@ -48,9 +48,6 @@ pub struct Svdw<F> {
 /// The base field of a curve, with the constants that follow from the seed,
 /// `b` and the twist of the curve.
 pub trait BaseField: SignedField {
-  /// Bytes of an encoded element.
-  const BYTES: usize;
-
   /// Bits of the modulus, `ceil(log2(p))`.
   const BITS: usize;
 
@@ -76,13 +73,6 @@ pub trait BaseField: SignedField {
   /// Returns the element of a small number.
   fn small(value: u64) -> Self;
 
-  /// Reads [`Self::BYTES`] big-endian bytes, none when the number is not below
-  /// the modulus or the length is wrong.
-  fn from_be_bytes(bytes: &[u8]) -> CtOption<Self>;
-
-  /// Writes [`Self::BYTES`] big-endian bytes.
-  fn write_be_bytes(&self, out: &mut [u8]);
-
   /// Returns the number big-endian `bytes` are, modulo the modulus.
   fn from_be_bytes_reduced(bytes: &[u8]) -> Self;
 
@@ -101,9 +91,6 @@ pub trait ScalarField: PrimeField + Zeroize {
 
   /// Returns the number big-endian `bytes` are, modulo the group order.
   fn from_be_bytes_reduced(bytes: &[u8]) -> Self;
-
-  /// Writes [`Self::BYTES`] big-endian bytes.
-  fn write_be_bytes(&self, out: &mut [u8]);
 }
 
 /// A fixed-size byte encoding usable as an `ff` or `group` representation.

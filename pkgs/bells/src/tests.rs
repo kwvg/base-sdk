@@ -6,20 +6,21 @@
 
 //! Common test definitions.
 
+use crate::curve::CurveSpec;
 use crate::curve::Projective;
-use crate::encoding::{lift_x, EncodedCurve};
-use crate::field::Element;
+use crate::encoding::lift_x;
+use crate::field::{Element, SignedField};
 use crate::group::{G1Curve, G2Curve, G1, G2};
 use crate::h2c::hash_to_field;
 use crate::pairing::{final_exponentiation, miller_loop};
-use crate::params::{BaseField, Bls24Params, ScalarField};
+use crate::params::{Bls24Params, ScalarField};
 use crate::prelude::*;
 use crate::scheme::SecretKey;
 use crate::tower::{Fp24, Fp4};
 
 use crypto_bigint::{NonZero, U4096};
 use dash_dev::{vec_from_hex, Corpus};
-use ff::Field;
+use ff::{Field, PrimeField};
 use serde::Deserialize;
 
 /// Declares the test `$name`, which runs `$assertion` once per curve.
@@ -99,8 +100,7 @@ pub(crate) fn modulus_be<P: Bls24Params>() -> Vec<u8> {
 
 /// `r`, big-endian in [`ScalarField::BYTES`] bytes.
 pub(crate) fn order_be<P: Bls24Params>() -> Vec<u8> {
-  let mut bytes = vec![0u8; P::Fr::BYTES];
-  (-<P::Fr as ff::Field>::ONE).write_be_bytes(&mut bytes);
+  let mut bytes = (-P::Fr::ONE).to_repr().as_ref().to_vec();
   increment(&mut bytes);
   bytes
 }
@@ -254,7 +254,7 @@ pub(crate) fn assert_oracle_traces<P: Bls24Params>(name: &str) {
     let mut e = pairing(&g1.times(&scalar::<P>(&v.a)), &g2.times(&scalar::<P>(&v.b)));
     let mut trace = P::Fp::ZERO;
     for _ in 0..24 {
-      trace = trace + e.coefficients()[0].coefficients()[0];
+      trace = trace + e.c0.c0.c0.c0;
       e = e.frobenius();
     }
     assert_eq!(trace, P::Fp::from_be_bytes(&vec_from_hex(&v.trace)).unwrap(), "{v:?}");

@@ -7,9 +7,7 @@
 //! Groups G1 and G2 of a BLS24 curve.
 
 use crate::curve::{CurveSpec, Projective};
-use crate::encoding::{self, EncodedCurve};
-use crate::error::Error;
-use crate::field::Element;
+use crate::encoding;
 use crate::macros::impl_group;
 use crate::params::{BaseField, Bls24Params, Twist};
 use crate::tower::{frobenius_w_powers, Fp4};
@@ -42,18 +40,6 @@ impl<P: Bls24Params> CurveSpec for G1Curve<P> {
   type Scalar = P::Fr;
 
   const B: P::Fp = P::Fp::B;
-}
-
-impl<P: Bls24Params> EncodedCurve for G1Curve<P> {
-  const X_BYTES: usize = <P::Fp as BaseField>::BYTES;
-
-  fn read_x(bytes: &[u8]) -> Result<P::Fp, Error> {
-    Option::from(P::Fp::from_be_bytes(bytes)).ok_or(Error::CoordinateNotBelowModulus)
-  }
-
-  fn write_x(x: &P::Fp, out: &mut [u8]) {
-    x.write_be_bytes(out);
-  }
 
   /// Whether `u^4 * point` is `(BETA * x, -y)`.
   fn is_torsion_free(point: &Projective<Self>) -> bool {
@@ -105,29 +91,6 @@ impl<P: Bls24Params> CurveSpec for G2Curve<P> {
   type Scalar = P::Fr;
 
   const B: Fp4<P> = Fp4::from_coefficients(P::Fp::TWIST_B);
-}
-
-impl<P: Bls24Params> EncodedCurve for G2Curve<P> {
-  const X_BYTES: usize = 4 * <P::Fp as BaseField>::BYTES;
-
-  fn read_x(bytes: &[u8]) -> Result<Fp4<P>, Error> {
-    let size = <P::Fp as BaseField>::BYTES;
-    let mut coefficients = [P::Fp::ZERO; 4];
-    for (k, coefficient) in coefficients.iter_mut().enumerate() {
-      let offset = (3 - k) * size;
-      *coefficient =
-        Option::from(P::Fp::from_be_bytes(&bytes[offset..offset + size])).ok_or(Error::CoordinateNotBelowModulus)?;
-    }
-    Ok(Fp4::from_coefficients(coefficients))
-  }
-
-  fn write_x(x: &Fp4<P>, out: &mut [u8]) {
-    let size = <P::Fp as BaseField>::BYTES;
-    for (k, coefficient) in x.coefficients().iter().enumerate() {
-      let offset = (3 - k) * size;
-      coefficient.write_be_bytes(&mut out[offset..offset + size]);
-    }
-  }
 
   /// Whether `psi(point)` is `u * point`.
   fn is_torsion_free(point: &Projective<Self>) -> bool {

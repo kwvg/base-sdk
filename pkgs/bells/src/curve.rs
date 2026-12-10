@@ -26,6 +26,10 @@ pub trait CurveSpec: 'static + Copy + Debug + Default + Eq + core::hash::Hash + 
 
   /// `b` of the curve.
   const B: Self::Base;
+
+  /// Whether a point of the curve is in the group of order `r`. Its input is
+  /// public.
+  fn is_torsion_free(point: &Projective<Self>) -> bool;
 }
 
 /// The point `(x / z, y / z)`, or the point at infinity when `z` is zero.

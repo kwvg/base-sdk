@@ -58,6 +58,7 @@ pub trait Element:
 
   /// Returns the power to `exp`, given as words least significant first. The
   /// steps taken depend on `exp`.
+  #[cfg(test)]
   fn pow_vartime(&self, exp: &[u64]) -> Self {
     let mut power = Self::ONE;
     for word in exp.iter().rev() {
@@ -75,8 +76,24 @@ pub trait Element:
 /// A field with square roots, whose elements encodings compare with their
 /// negatives.
 pub trait SignedField: Element {
+  /// Bytes of an encoded element.
+  const BYTES: usize;
+
   /// `1 / 2`
   const ONE_HALF: Self;
+
+  /// `OS2FE` of [`Self::BYTES`] bytes, none when a coefficient is not below
+  /// the modulus or the length is wrong.
+  ///
+  /// # References
+  ///
+  /// - Section 5.1, "Parameters and Notation",
+  ///   draft-irtf-cfrg-pairing-friendly-curves-16
+  ///   <https://datatracker.ietf.org/doc/draft-irtf-cfrg-pairing-friendly-curves/16/>
+  fn from_be_bytes(bytes: &[u8]) -> CtOption<Self>;
+
+  /// Writes [`Self::BYTES`] bytes, the highest coefficient first.
+  fn write_be_bytes(&self, out: &mut [u8]);
 
   /// Returns a square root, none for a non-square.
   fn sqrt(&self) -> CtOption<Self>;
@@ -164,7 +181,19 @@ impl<C: QuadraticConfig> SignedField for Quadratic<C>
 where
   C::Base: SignedField,
 {
+  const BYTES: usize = 2 * C::Base::BYTES;
   const ONE_HALF: Self = Self::new(C::Base::ONE_HALF, C::Base::ZERO);
+
+  fn from_be_bytes(bytes: &[u8]) -> CtOption<Self> {
+    let (high, low) = bytes.split_at(bytes.len() / 2);
+    C::Base::from_be_bytes(low).and_then(|c0| C::Base::from_be_bytes(high).map(|c1| Self::new(c0, c1)))
+  }
+
+  fn write_be_bytes(&self, out: &mut [u8]) {
+    let (high, low) = out.split_at_mut(C::Base::BYTES);
+    self.c1.write_be_bytes(high);
+    self.c0.write_be_bytes(low);
+  }
 
   /// Takes roots of public values only, the coordinates of encoded points, so
   /// it branches on its input.
@@ -219,6 +248,48 @@ fn uint_from_be<const L: usize>(bytes: &[u8]) -> Uint<L> {
   let value = Uint::from_be_slice(words);
   words.zeroize();
   value
+}
+
+/// Returns the number big-endian `bytes` are, none when it reaches the
+/// modulus. The bytes may be secret, so the number is wiped.
+fn read_be<M: ConstMontyParams<L>, const L: usize>(bytes: &[u8]) -> CtOption<ConstMontyForm<M, L>> {
+  let mut value = uint_from_be(bytes);
+  let below = M::PARAMS.modulus().as_ref().ct_gt(&value);
+  let element = CtOption::new(ConstMontyForm::new(&value), below);
+  value.zeroize();
+  element
+}
+
+/// Returns the number big-endian `bytes` are, modulo the modulus, from chunks
+/// of `chunk_len` bytes. The bytes may be secret, so each chunk read is wiped.
+fn reduce_be<M: ConstMontyParams<L>, const L: usize>(bytes: &[u8], chunk_len: usize) -> ConstMontyForm<M, L> {
+  let read = |chunk: &[u8]| {
+    let mut value = uint_from_be(chunk);
+    let part = ConstMontyForm::<M, L>::new(&value);
+    value.zeroize();
+    part
+  };
+  let shift = ConstMontyForm::new(&Uint::from_u64(256)).pow_vartime(&crypto_bigint::U64::from_u64(chunk_len as u64));
+  let (first, rest) = bytes.split_at(bytes.len() % chunk_len);
+  let mut acc = read(first);
+  for chunk in rest.chunks(chunk_len) {
+    let mut part = read(chunk);
+    let mut next = acc * shift + part;
+    core::mem::swap(&mut acc, &mut next);
+    next.zeroize();
+    part.zeroize();
+  }
+  acc
+}
+
+/// Writes the big-endian bytes of `element` over the whole of `out`. The
+/// element may be secret, so the copies are wiped.
+fn write_be<M: ConstMontyParams<L>, const L: usize>(element: &ConstMontyForm<M, L>, out: &mut [u8]) {
+  let mut value = element.retrieve();
+  let mut encoded = value.to_be_bytes();
+  out.copy_from_slice(&encoded.as_ref()[Uint::<L>::BYTES - out.len()..]);
+  encoded.zeroize();
+  value.zeroize();
 }
 
 /// Returns `a * b`, a product within `L` words.
@@ -372,11 +443,6 @@ impl<P: Bls24Params, const L: usize> Fp<P, L> {
       c4: Self(c4),
     })
   }
-
-  /// Returns the number big-endian `bytes` are, for at most `BYTES` bytes.
-  fn read_short(bytes: &[u8]) -> Self {
-    Self(ConstMontyForm::new(&uint_from_be(bytes)))
-  }
 }
 
 impl<P: Bls24Params, const L: usize> Hash for Fp<P, L> {
@@ -411,7 +477,26 @@ impl<P: Bls24Params, const L: usize> Element for Fp<P, L> {
 }
 
 impl<P: Bls24Params, const L: usize> SignedField for Fp<P, L> {
+  const BYTES: usize = {
+    let bytes = Self::BITS.div_ceil(8);
+    assert!(
+      8 * bytes - Self::BITS >= 3,
+      "the flags of an encoding fit above the prime"
+    );
+    bytes
+  };
   const ONE_HALF: Self = Self(ConstMontyForm::ONE.div_by_2());
+
+  fn from_be_bytes(bytes: &[u8]) -> CtOption<Self> {
+    if bytes.len() != Self::BYTES {
+      return CtOption::new(Self::ZERO, Choice::from(0));
+    }
+    read_be(bytes).map(Self)
+  }
+
+  fn write_be_bytes(&self, out: &mut [u8]) {
+    write_be(&self.0, out);
+  }
 
   /// The power to `(p + 1) / 4`, timed by the public exponent alone.
   fn sqrt(&self) -> CtOption<Self> {
@@ -426,14 +511,6 @@ impl<P: Bls24Params, const L: usize> SignedField for Fp<P, L> {
 
 impl<P: Bls24Params, const L: usize> BaseField for Fp<P, L> {
   const BITS: usize = Self::MODULUS.bit_width_vartime() as usize;
-  const BYTES: usize = {
-    let bytes = Self::BITS.div_ceil(8);
-    assert!(
-      8 * bytes - Self::BITS >= 3,
-      "the flags of an encoding fit above the prime"
-    );
-    bytes
-  };
 
   const B: Self = Self(Self::monty(P::B));
 
@@ -482,26 +559,8 @@ impl<P: Bls24Params, const L: usize> BaseField for Fp<P, L> {
     Self::from_u64(value)
   }
 
-  fn from_be_bytes(bytes: &[u8]) -> CtOption<Self> {
-    if bytes.len() != Self::BYTES {
-      return CtOption::new(Self::ZERO, Choice::from(0));
-    }
-    let value = uint_from_be(bytes);
-    CtOption::new(Self(ConstMontyForm::new(&value)), Self::MODULUS.ct_gt(&value))
-  }
-
-  fn write_be_bytes(&self, out: &mut [u8]) {
-    let encoded = self.to_uint().to_be_bytes();
-    out.copy_from_slice(&encoded.as_ref()[Uint::<L>::BYTES - Self::BYTES..]);
-  }
-
   fn from_be_bytes_reduced(bytes: &[u8]) -> Self {
-    let chunk_len = Self::BYTES;
-    let shift = Self::from_u64(256).pow_vartime(&[chunk_len as u64]);
-    let (first, rest) = bytes.split_at(bytes.len() % chunk_len);
-    rest.chunks(chunk_len).fold(Self::read_short(first), |acc, chunk| {
-      acc * shift + Self::read_short(chunk)
-    })
+    Self(reduce_be(bytes, Self::BYTES))
   }
 
   fn is_odd(&self) -> Choice {
@@ -554,14 +613,6 @@ impl<P: Bls24Params, const L: usize, const N: usize> Fr<P, L, N> {
   /// A root of unity of order `2^s`, in Montgomery form.
   const ROOT: ConstMontyForm<Order<P>, L> =
     Self::GENERATOR.pow_vartime(<Order<P> as ConstPrimeMontyParams<L>>::PRIME_PARAMS.t().as_ref());
-
-  /// Returns the number big-endian `bytes` are, for at most `N` bytes.
-  fn read_short(bytes: &[u8]) -> Self {
-    let mut value = uint_from_be(bytes);
-    let scalar = Self(ConstMontyForm::new(&value));
-    value.zeroize();
-    scalar
-  }
 }
 
 impl<P: Bls24Params, const L: usize, const N: usize> Debug for Fr<P, L, N> {
@@ -665,15 +716,12 @@ impl<P: Bls24Params, const L: usize, const N: usize> PrimeField for Fr<P, L, N> 
   ///   draft-irtf-cfrg-pairing-friendly-curves-16
   ///   <https://datatracker.ietf.org/doc/draft-irtf-cfrg-pairing-friendly-curves/16/>
   fn from_repr(repr: Self::Repr) -> CtOption<Self> {
-    let mut value = uint_from_be(&repr.0);
-    let scalar = CtOption::new(Self(ConstMontyForm::new(&value)), Self::ORDER.ct_gt(&value));
-    value.zeroize();
-    scalar
+    read_be(&repr.0).map(Self)
   }
 
   fn to_repr(&self) -> Self::Repr {
     let mut repr = Repr::default();
-    self.write_be_bytes(&mut repr.0);
+    write_be(&self.0, &mut repr.0);
     repr
   }
 
@@ -686,26 +734,7 @@ impl<P: Bls24Params, const L: usize, const N: usize> ScalarField for Fr<P, L, N>
   const BYTES: usize = N;
 
   fn from_be_bytes_reduced(bytes: &[u8]) -> Self {
-    let chunk_len = N;
-    let shift = Self::from(256).pow_vartime([chunk_len as u64]);
-    let (first, rest) = bytes.split_at(bytes.len() % chunk_len);
-    let mut acc = Self::read_short(first);
-    for chunk in rest.chunks(chunk_len) {
-      let mut part = Self::read_short(chunk);
-      let mut next = acc * shift + part;
-      core::mem::swap(&mut acc, &mut next);
-      next.zeroize();
-      part.zeroize();
-    }
-    acc
-  }
-
-  fn write_be_bytes(&self, out: &mut [u8]) {
-    let mut value = self.0.retrieve();
-    let mut encoded = value.to_be_bytes();
-    out.copy_from_slice(&encoded.as_ref()[Uint::<L>::BYTES - N..]);
-    encoded.zeroize();
-    value.zeroize();
+    Self(reduce_be(bytes, N))
   }
 }
 
@@ -784,6 +813,7 @@ mod tests {
     assert_eq!(P::Fp::from_be_bytes(&below).unwrap(), -P::Fp::ONE);
     assert!(bool::from(P::Fp::from_be_bytes(&p).is_none()));
     assert!(bool::from(P::Fp::from_be_bytes(&p[1..]).is_none()));
+    assert!(bool::from(P::Fp::from_be_bytes(&[&p[..], &[0]].concat()).is_none()));
     let mut out = vec![0u8; P::Fp::BYTES];
     (-P::Fp::ONE).write_be_bytes(&mut out);
     assert_eq!(out, below);

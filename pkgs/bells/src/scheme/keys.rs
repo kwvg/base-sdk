@@ -96,8 +96,9 @@ impl<P: Bls24Params> SecretKey<P> {
 
   /// Writes the big-endian encoding of the scalar.
   pub fn to_bytes(&self) -> Zeroizing<Vec<u8>> {
-    let mut bytes = Zeroizing::new(vec![0u8; P::Fr::BYTES]);
-    self.0.write_be_bytes(&mut bytes);
+    let mut repr = self.0.to_repr();
+    let bytes = Zeroizing::new(repr.as_ref().to_vec());
+    repr.as_mut().zeroize();
     bytes
   }
 

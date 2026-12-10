@@ -53,11 +53,6 @@ impl<P: Bls24Params> Fp4<P> {
     Self::new(Fp2::new(c[0], c[1]), Fp2::new(c[2], c[3]))
   }
 
-  /// Returns `c0` to `c3` of `(c0 + c1 * u) + (c2 + c3 * u) * v`.
-  pub(crate) fn coefficients(&self) -> [P::Fp; 4] {
-    [self.c0.c0, self.c0.c1, self.c1.c0, self.c1.c1]
-  }
-
   /// Returns the product with an element of the base field.
   pub(crate) fn mul_by_fp(&self, factor: P::Fp) -> Self {
     Self::new(self.c0.mul_by_base(factor), self.c1.mul_by_base(factor))

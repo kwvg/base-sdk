@@ -6,8 +6,8 @@
 
 //! BLS24-317.
 
-use crate::field;
-use crate::params::{BaseField, Bls24Params, Twist};
+use crate::field::{self, SignedField};
+use crate::params::{Bls24Params, Twist};
 use crate::util::Repr;
 
 use crypto_bigint::{U256, U320};

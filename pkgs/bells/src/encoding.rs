@@ -22,28 +22,9 @@ const S_BIT: u8 = 0x20;
 /// The bits of the first byte that hold the flags.
 const METADATA: u8 = 0xe0;
 
-/// A curve whose points have a compressed encoding.
-pub trait EncodedCurve: CurveSpec {
-  /// Bytes of an encoded abscissa.
-  const X_BYTES: usize;
-
-  /// `OS2FE` of the abscissa, whose metadata bits are clear.
-  ///
-  /// # Errors
-  ///
-  /// Returns `CoordinateNotBelowModulus` when a coefficient is not below `p`.
-  fn read_x(bytes: &[u8]) -> Result<Self::Base, Error>;
-
-  /// Writes the abscissa, highest coefficient first.
-  fn write_x(x: &Self::Base, out: &mut [u8]);
-
-  /// Whether a point of the curve is in the group of order `r`. Its input is
-  /// public.
-  fn is_torsion_free(point: &Projective<Self>) -> bool;
-}
-
 /// Returns the point with abscissa `x` and ordinate of sign `s_bit`, steps 6
-/// and 7 of `octets_to_point`. The point may lie outside the group.
+/// and 7 of `octets_to_point_G1` and `octets_to_point_G2`. The point may lie
+/// outside the group.
 pub(crate) fn lift_x<C: CurveSpec>(x: C::Base, s_bit: bool) -> Result<Projective<C>, Error> {
   let y = Option::<C::Base>::from((x.square() * x + C::B).sqrt()).ok_or(Error::NotOnCurve)?;
   if bool::from(y.is_larger_than_negative()) == s_bit {
@@ -53,7 +34,8 @@ pub(crate) fn lift_x<C: CurveSpec>(x: C::Base, s_bit: bool) -> Result<Projective
   }
 }
 
-/// `octets_to_point` for the compressed form. `bytes` holds `X_BYTES`.
+/// `octets_to_point_G1` and `octets_to_point_G2` for the compressed form.
+/// `bytes` holds an abscissa.
 ///
 /// # Errors
 ///
@@ -70,10 +52,10 @@ pub(crate) fn lift_x<C: CurveSpec>(x: C::Base, s_bit: bool) -> Result<Projective
 /// - Section 5.4, "Point Deserialization",
 ///   draft-irtf-cfrg-pairing-friendly-curves-16
 ///   <https://datatracker.ietf.org/doc/draft-irtf-cfrg-pairing-friendly-curves/16/>
-pub(crate) fn decode<C: EncodedCurve>(bytes: &[u8]) -> Result<Projective<C>, Error> {
-  const { assert!(C::X_BYTES <= 512, "an abscissa fits 512 bytes") };
+pub(crate) fn decode<C: CurveSpec>(bytes: &[u8]) -> Result<Projective<C>, Error> {
+  const { assert!(C::Base::BYTES <= 512, "an abscissa fits 512 bytes") };
   let mut body = [0u8; 512];
-  let body = &mut body[..C::X_BYTES];
+  let body = &mut body[..C::Base::BYTES];
   body.copy_from_slice(bytes);
   let m_byte = body[0] & METADATA;
   if matches!(m_byte, 0x20 | 0x60 | 0xe0) {
@@ -90,7 +72,8 @@ pub(crate) fn decode<C: EncodedCurve>(bytes: &[u8]) -> Result<Projective<C>, Err
       Err(Error::InfinityNotZero)
     };
   }
-  let point = lift_x(C::read_x(body)?, m_byte & S_BIT != 0)?;
+  let x = Option::from(C::Base::from_be_bytes(body)).ok_or(Error::CoordinateNotBelowModulus)?;
+  let point = lift_x(x, m_byte & S_BIT != 0)?;
   if C::is_torsion_free(&point) {
     Ok(point)
   } else {
@@ -98,17 +81,18 @@ pub(crate) fn decode<C: EncodedCurve>(bytes: &[u8]) -> Result<Projective<C>, Err
   }
 }
 
-/// `point_to_octets` in the compressed form. `out` holds `X_BYTES`.
+/// `point_to_octets_G1` and `point_to_octets_G2` in the compressed form.
+/// `out` holds an abscissa.
 ///
 /// # References
 ///
 /// - Section 5.3, "Point Serialization",
 ///   draft-irtf-cfrg-pairing-friendly-curves-16
 ///   <https://datatracker.ietf.org/doc/draft-irtf-cfrg-pairing-friendly-curves/16/>
-pub(crate) fn encode<C: EncodedCurve>(point: &Projective<C>, out: &mut [u8]) {
+pub(crate) fn encode<C: CurveSpec>(point: &Projective<C>, out: &mut [u8]) {
   out.fill(0);
   if let Some(affine) = point.affine() {
-    C::write_x(&affine.x, out);
+    affine.x.write_be_bytes(out);
     if bool::from(affine.y.is_larger_than_negative()) {
       out[0] |= S_BIT;
     }
@@ -133,21 +117,21 @@ mod tests {
   use rand_core::Rng;
 
   /// Decodes `bytes` with the metadata bits of the first byte replaced.
-  fn with_metadata<C: EncodedCurve>(bytes: &[u8], m_byte: u8) -> Result<Projective<C>, Error> {
+  fn with_metadata<C: CurveSpec>(bytes: &[u8], m_byte: u8) -> Result<Projective<C>, Error> {
     let mut bytes = bytes.to_vec();
     bytes[0] = (bytes[0] & 0x1f) | m_byte;
     decode::<C>(&bytes)
   }
 
-  fn encoded<C: EncodedCurve>(point: &Projective<C>) -> Vec<u8> {
-    let mut bytes = vec![0u8; C::X_BYTES];
+  fn encoded<C: CurveSpec>(point: &Projective<C>) -> Vec<u8> {
+    let mut bytes = vec![0u8; C::Base::BYTES];
     encode(point, &mut bytes);
     bytes
   }
 
-  /// Each refused case breaks one step of `octets_to_point`. `p` is the
-  /// modulus, big-endian in the bytes of one coefficient.
-  fn check_curve<C: EncodedCurve>(generator: Projective<C>, p: &[u8]) {
+  /// Each refused case breaks one step of `octets_to_point_G1` or `_G2`. `p` is
+  /// the modulus, big-endian in the bytes of one coefficient.
+  fn check_curve<C: CurveSpec>(generator: Projective<C>, p: &[u8]) {
     let point = generator.double();
     let bytes = encoded(&point);
     let affine = point.affine().unwrap();
@@ -160,7 +144,7 @@ mod tests {
     assert_eq!(decode::<C>(&bytes), Ok(point));
     assert_eq!(with_metadata::<C>(&bytes, 0x80 | (s_bit ^ 0x20)), Ok(point.neg()));
 
-    let mut infinity = vec![0u8; C::X_BYTES];
+    let mut infinity = vec![0u8; C::Base::BYTES];
     infinity[0] = 0xc0;
     assert_eq!(encoded(&Projective::<C>::IDENTITY), infinity);
     assert_eq!(decode::<C>(&infinity), Ok(Projective::IDENTITY));
@@ -190,17 +174,17 @@ mod tests {
       );
     }
     assert_eq!(with_metadata::<C>(&bytes, 0xc0), Err(Error::InfinityNotZero));
-    for index in [0, C::X_BYTES - 1] {
+    for index in [0, C::Base::BYTES - 1] {
       let mut bad = infinity.clone();
       bad[index] |= 1;
       assert_eq!(decode::<C>(&bad), Err(Error::InfinityNotZero), "{index}");
     }
 
     let size = p.len();
-    for slot in 0..C::X_BYTES / size {
+    for slot in 0..C::Base::BYTES / size {
       let range = slot * size..(slot + 1) * size;
       for coefficient in [p.to_vec(), [&[0x1f][..], &vec![0xff; size - 1]].concat()] {
-        let mut big = vec![0u8; C::X_BYTES];
+        let mut big = vec![0u8; C::Base::BYTES];
         big[range.clone()].copy_from_slice(&coefficient);
         big[0] |= 0x80;
         assert_eq!(decode::<C>(&big), Err(Error::CoordinateNotBelowModulus), "{slot}");
@@ -224,7 +208,7 @@ mod tests {
   /// Encodings of random group points decode to the points. An encoding with a
   /// metadata bit or a random bit altered fails or encodes what it decodes to.
   fn assert_decoding_is_canonical<P: Bls24Params>() {
-    fn check<C: EncodedCurve>(generator: Projective<C>) {
+    fn check<C: CurveSpec>(generator: Projective<C>) {
       let mut rng = TestRng(6);
       for _ in 0..2 {
         let point = generator.mul_ct(&C::Scalar::random(&mut rng));
