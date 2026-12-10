@@ -221,22 +221,10 @@ where
   }
 }
 
-/// Returns the number big-endian `bytes` are, for bytes that fit `Uint<L>`.
-/// The bytes may be secret, so the padded copy is wiped.
-fn uint_from_be<const L: usize>(bytes: &[u8]) -> Uint<L> {
-  const { assert!(Uint::<L>::BYTES <= 512, "a number fits 512 bytes") };
-  let mut padded = [0u8; 512];
-  let words = &mut padded[..Uint::<L>::BYTES];
-  words[Uint::<L>::BYTES - bytes.len()..].copy_from_slice(bytes);
-  let value = Uint::from_be_slice(words);
-  words.zeroize();
-  value
-}
-
 /// Returns the number big-endian `bytes` are, none when it reaches the
 /// modulus. The bytes may be secret, so the number is wiped.
 fn read_be<M: ConstMontyParams<L>, const L: usize>(bytes: &[u8]) -> CtOption<ConstMontyForm<M, L>> {
-  let mut value = uint_from_be(bytes);
+  let mut value = Uint::<L>::from_be_slice_truncated(bytes, Uint::<L>::BITS);
   let below = M::PARAMS.modulus().as_ref().ct_gt(&value);
   let element = CtOption::new(ConstMontyForm::new(&value), below);
   value.zeroize();
@@ -247,7 +235,7 @@ fn read_be<M: ConstMontyParams<L>, const L: usize>(bytes: &[u8]) -> CtOption<Con
 /// of `chunk_len` bytes. The bytes may be secret, so each chunk read is wiped.
 fn reduce_be<M: ConstMontyParams<L>, const L: usize>(bytes: &[u8], chunk_len: usize) -> ConstMontyForm<M, L> {
   let read = |chunk: &[u8]| {
-    let mut value = uint_from_be(chunk);
+    let mut value = Uint::<L>::from_be_slice_truncated(chunk, Uint::<L>::BITS);
     let part = ConstMontyForm::<M, L>::new(&value);
     value.zeroize();
     part
