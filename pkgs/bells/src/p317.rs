@@ -50,6 +50,8 @@ impl Bls24Params for Params {
   const B: i64 = 4;
   const TWIST: Twist = Twist::M;
 
+  /// The generator of G1 of gnark-crypto.
+  ///
   /// # References
   ///
   /// - `g1Gen` of gnark-crypto <https://github.com/Consensys/gnark-crypto/blob/v0.19.2/ecc/bls24-317/bls24-317.go#L104-L105>
@@ -58,6 +60,8 @@ impl Bls24Params for Params {
     Fp::from_be_hex("032239cb1d737f2283ba0707d11b291df9ac9255df42134f7d5c9a6b3b4038e13b4544bdc6f7e333"),
   ];
 
+  /// The generator of G2 of gnark-crypto.
+  ///
   /// # References
   ///
   /// - `g2Gen` of gnark-crypto <https://github.com/Consensys/gnark-crypto/blob/v0.19.2/ecc/bls24-317/bls24-317.go#L109-L116>

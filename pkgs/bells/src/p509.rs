@@ -54,6 +54,8 @@ impl Bls24Params for Params {
   const B: i64 = 1;
   const TWIST: Twist = Twist::D;
 
+  /// The generator of G1 of RELIC.
+  ///
   /// # References
   ///
   /// - `B24_P509_X` and `B24_P509_Y` of RELIC <https://github.com/relic-toolkit/relic/blob/97db921b/src/ep/relic_ep_param.c#L596-L597>
@@ -62,6 +64,8 @@ impl Bls24Params for Params {
     Fp::from_be_hex("086b48a4539e514dbd0754cfe03ddd7a76f9b894af4f84f523d34d14880e62b69e0bf48700be85cf53e15ba009df292e06f4512eb44eb6d3c8be9388e23bed96"),
   ];
 
+  /// The generator of G2 of RELIC.
+  ///
   /// # References
   ///
   /// - `B24_P509_X0` to `B24_P509_Y3` of RELIC <https://github.com/relic-toolkit/relic/blob/97db921b/src/epx/relic_ep4_curve.c#L166-L173>
@@ -78,6 +82,17 @@ impl Bls24Params for Params {
   ]];
 
   type ExpandHash = sha2::Sha384;
+
+  /// The 192-bit level, which an estimate of 193 bits meets.
+  ///
+  /// # References
+  ///
+  /// - Table 5, "A short-list of pairing-friendly curves resistant to the
+  ///   Special TNFS algorithm at the 192-bit security level", IACR ePrint
+  ///   2024/1223 <https://eprint.iacr.org/2024/1223>
+  ///
+  ///   > BLS24 | -2^51 - 2^28 + 2^11 - 1 | (0, 1) | 19 | 509 | 409 | 1.25 |
+  ///   > 12202 | 193
   const SECURITY_BITS: usize = 192;
   const SIG_DST: &'static [u8] = b"BLS_SIG_BLS24509G1_XMD:SHA-384_SVDW_RO_POP_";
   const POP_DST: &'static [u8] = b"BLS_POP_BLS24509G1_XMD:SHA-384_SVDW_RO_POP_";

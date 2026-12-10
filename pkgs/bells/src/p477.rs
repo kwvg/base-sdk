@@ -54,6 +54,8 @@ impl Bls24Params for Params {
   const B: i64 = 4;
   const TWIST: Twist = Twist::M;
 
+  /// The generator of G1 of kamel78/efficient-rust-pairings.
+  ///
   /// # References
   ///
   /// - `g1_generator` of `BLS24_477_PARAMS` of kamel78/efficient-rust-pairings <https://github.com/kamel78/efficient-rust-pairings/blob/bc646242/pairings/src/parameters/paramlist.rs#L598-L599>
@@ -62,6 +64,8 @@ impl Bls24Params for Params {
     Fp::from_be_hex("000000000eb8de2accd8cdbc61f3d02b8d69cbbf2fc0e447f591257ba59c5c3c44bb7db927c644dd454b3a42d0f7f2e39e2b38b9a85de1328f312ee0880ff4e1"),
   ];
 
+  /// The generator of G2 of kamel78/efficient-rust-pairings.
+  ///
   /// # References
   ///
   /// - `g2_generator` of `BLS24_477_PARAMS` of kamel78/efficient-rust-pairings <https://github.com/kamel78/efficient-rust-pairings/blob/bc646242/pairings/src/parameters/paramlist.rs#L600-L607>

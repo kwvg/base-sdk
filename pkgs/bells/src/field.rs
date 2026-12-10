@@ -525,6 +525,12 @@ impl<P: Bls24Params, const L: usize> BaseField for Fp<P, L> {
 
   /// `(t / f - 1) / 2`, for the trace `t = u + 1` and the `f` of
   /// `4 p = t^2 + 3 f^2`.
+  ///
+  /// # References
+  ///
+  /// - Equation 1, "Attractive Subfamilies of BLS Curves for Implementing
+  ///   High-Security Pairings", IACR ePrint 2011/465
+  ///   <https://eprint.iacr.org/2011/465>
   const BETA: Self = {
     let (one, u) = (ConstMontyForm::ONE, Self::monty(P::SEED));
     let three_f = u.sub(&one).mul(&u.square().square().double().sub(&one));

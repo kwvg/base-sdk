@@ -15,36 +15,79 @@ Signatures over BLS24 pairing-friendly curves.
 
 ## Usage
 
+Each curve is a feature of its name.
+
 ```toml
-bells = "0.1.0-beta"
+bells = { version = "0.1.0-beta", features = ["p509"] }
 ```
 
 | | k (Embedding degree) | p (bits) | r (bits) | `p^(k/d)` / G2 (bits) | `p^k` / GT (bits) | Security level |
 | --- | --- | --- | --- | --- | --- | --- |
+| [BLS24-317](#bls24-317) | 24 | 317 | 255 | 1268 | 7608 | 128 |
+| [BLS24-477](#bls24-477) | 24 | 477 | 383 | 1908 | 11448 | 192 |
 | [BLS24-509](#bls24-509) | 24 | 509 | 409 | 2036 | 12216 | 192 |
+
+## Construction
+
+A curve is defined by its seed, `b`, twist, generators and ciphersuite. The moduli, the constants of the Frobenius
+maps, of the subgroup checks and of the map to the curve are computed from the definition at compile time.
+
+| Property | Value | Notes |
+| --- | --- | --- |
+| Family | `r = u^8 - u^4 + 1` <br> `p = (u - 1)^2 r / 3 + u` | Equation 1 of [CLN][cln], for the seed `u` |
+| Tower | `Fp2 = Fp[u] / (u^2 + 1)` <br> `Fp4 = Fp2[v] / (v^2 - (1 + u))` <br> `Fp12 = Fp4[s] / (s^3 - v)` <br> `Fp24 = Fp12[w] / (w^2 - s)` | The shape of tower `T3` of proposition 2 of [CLN][cln], whose binomials have the opposite signs, as BLS24 is omitted from [draft-irtf-cfrg-pairing-friendly-curves-16][pfc] |
+| G2 | Sextic twist over `Fp4`, D-type `y^2 = x^3 + b / v` or M-type `y^2 = x^3 + b v` | Proposition 4 of [CLN][cln] |
+| Scheme | Proof of possession, signatures in G1 | Section 3.3 of [draft-irtf-cfrg-bls-signature-07][bls] |
+| DSTs | Signature `BLS_SIG_` and proof `BLS_POP_`, then `BLS24<bits>G1_XMD:<hash>_SVDW_RO_POP_` | Section 4.1 of [draft-irtf-cfrg-bls-signature-07][bls], section 8.10 of [RFC 9380][h2c] |
+| `expand_message` | XMD, `L = ceil((ceil(log2(p)) + k) / 8)` | Sections 5.2 and 5.3.1 of [RFC 9380][h2c], `k` is the security level |
+| Map to E | Shallue-van de Woestijne, `Z` first of appendix H.1, constants of appendix F.1 | Section 6.1 of [RFC 9380][h2c] recommends the map for simplicity of implementation. The simplified SWU map takes an isogeny, such as [kamel78][kamel] lists for BLS24-477 and BLS24-509 |
+| `h_eff` | `1 - u` | `h_eff` of section 7 of [RFC 9380][h2c], by the method of section 5 of [WB19][wb19] |
+| KeyGen | Salt `H("BLS-SIG-KEYGEN-SALT-")`, `L = ceil(3 ceil(log2(r)) / 16)` | Section 2.3 of [draft-irtf-cfrg-bls-signature-07][bls]. `H` gives at least `ceil(log2(r))` bits |
+| AggregateVerify | The keys of one message are summed, and KeyValidate takes each key and each sum | Section 2.9 of [draft-irtf-cfrg-bls-signature-07][bls] |
+| Subgroup checks | G1 `[u^4]P = (beta x, -y)` <br> G2 `psi(Q) = [u]Q` | Section 5.4.1 of [draft-irtf-cfrg-pairing-friendly-curves-16][pfc] allows any method that decides `[r]P = O` |
+| Pairing | Cube of the optimal ate pairing | Hard part `3 (p^8 - p^4 + 1) / r = (u - 1)^2 (u + p) (u^2 + p^2) (u^4 + p^4 - 1) + 3` of section 5 of [HHT][hht]. Appendix B.1 of [draft-irtf-cfrg-pairing-friendly-curves-16][pfc] records the multiple 3, and bilinearity holds as 3 does not divide `r` |
+| Point form | Compressed only, `point_to_octets` and `octets_to_point` of G1 and G2. `Fp4` is `(c0 + c1 u) + (c2 + c3 u) v` with `m = 4` | Sections 5.3, 5.4 and 5.6.1 of [draft-irtf-cfrg-pairing-friendly-curves-16][pfc] |
+| Identity | Decodes. KeyValidate refuses it as a key of Verify, PopVerify and AggregateVerify, and as the sum of the keys of FastAggregateVerify | Section 5.6.2 of [draft-irtf-cfrg-pairing-friendly-curves-16][pfc], sections 2.5 and 3.3.4 of [draft-irtf-cfrg-bls-signature-07][bls] |
+| Zero scalar | `Fr` reads it, `SecretKey` refuses it | Section 5.6.3 of [draft-irtf-cfrg-pairing-friendly-curves-16][pfc], `1 <= SK < r` of section 2.3 of [draft-irtf-cfrg-bls-signature-07][bls] |
+| Threshold | `Signature::recover`, `PublicKey::derive_share` | Outside [draft-irtf-cfrg-bls-signature-07][bls]. Refuses fewer than two shares, zero or repeated ids, and inputs or results at infinity |
+
+## BLS24-317
+
+| Property | Value | Notes |
+| --- | --- | --- |
+| Seed | `u = 2^31 + 2^30 + 2^28 + 2^27 + 2^24 + 2^16 + 2^15` | [gnark-crypto v0.19.2][gnark], which estimates the curve at 160 bits. `r` has 255 bits, so the ciphersuite takes `k = 128` |
+| E | `y^2 = x^3 + 4` | Table 1 of [CLN][cln], for seeds `16 mod 72` |
+| G2 | M-type twist `y^2 = x^3 + 4 v` | Table 1 of [CLN][cln] |
+| Generators | `g1Gen`, `g2Gen` | From [gnark-crypto v0.19.2][gnark] |
+| Ciphersuite | `BLS24317G1_XMD:SHA-256_SVDW_RO_`, `k = 128`, `L = 56` | |
+| `H` of KeyGen | SHA-256, `L = 48` | |
+| Sizes | Signature 40 <br> Public key 160 <br> Secret key 32 | Bytes |
+| Oracle | [gnark-crypto v0.19.2][gnark] | Multiples of the generators, the pairing |
+
+## BLS24-477
+
+| Property | Value | Notes |
+| --- | --- | --- |
+| Seed | `u = -2^48 + 2^45 + 2^31 - 2^7` | Table 5 of [CLN][cln], which estimates 191 bits |
+| E | `y^2 = x^3 + 4` | Table 1 of [CLN][cln], for seeds `16 mod 72` |
+| G2 | M-type twist `y^2 = x^3 + 4 v` | Table 1 of [CLN][cln] |
+| Generators | `g1_generator`, `g2_generator` of `BLS24_477_PARAMS` | From [kamel78/efficient-rust-pairings `bc646242`][kamel] |
+| Ciphersuite | `BLS24477G1_XMD:SHA-384_SVDW_RO_`, `k = 192`, `L = 84` | |
+| `H` of KeyGen | SHA-384, `L = 72` | |
+| Sizes | Signature 60 <br> Public key 240 <br> Secret key 48 | Bytes |
+| Oracle | [kamel78/efficient-rust-pairings `bc646242`][kamel] | Multiples of the generators, the trace of the pairing |
 
 ## BLS24-509
 
 | Property | Value | Notes |
 | --- | --- | --- |
-| Seed | `u = -2^51 - 2^28 + 2^11 - 1` | Table 4 of [CLN][cln] |
+| Seed | `u = -2^51 - 2^28 + 2^11 - 1` | Table 4 of [CLN][cln]. Table 5 of [AFG][afg] estimates 193 bits |
 | E | `y^2 = x^3 + 1` | Table 1 of [CLN][cln], for seeds `7 mod 72` |
-| Tower | `Fp2 = Fp[u] / (u^2 + 1)` <br> `Fp4 = Fp2[v] / (v^2 - (1 + u))` <br> `Fp12 = Fp4[s] / (s^3 - v)` <br> `Fp24 = Fp12[w] / (w^2 - s)` | From [RELIC `97db921b`][relic], as BLS24 is omitted from [draft-irtf-cfrg-pairing-friendly-curves-16][pfc] |
-| G2 | D-type twist `y^2 = x^3 + 1 / v` over `Fp4` | From [RELIC `97db921b`][relic] |
+| G2 | D-type twist `y^2 = x^3 + 1 / v` | Table 1 of [CLN][cln], `B24_P509_B0` to `B24_P509_B3` of [RELIC `97db921b`][relic] |
 | Generators | `B24_P509` | From [RELIC `97db921b`][relic] |
-| Scheme | Proof of possession, signatures in G1 | Section 3.3 of [draft-irtf-cfrg-bls-signature-07][bls] |
-| DSTs | Signature `BLS_SIG_BLS24509G1_XMD:SHA-384_SVDW_RO_POP_` <br> Proof `BLS_POP_BLS24509G1_XMD:SHA-384_SVDW_RO_POP_` | Section 4.1 of [draft-irtf-cfrg-bls-signature-07][bls], section 8.10 of [RFC 9380][h2c] |
-| `expand_message` | XMD with SHA-384, `k = 192`, `L = 88` | `k` is the security level |
-| Map to E | Shallue-van de Woestijne, `Z` first of appendix H.1, `sgn0(c3) = 0` | No isogeny is published for the simplified SWU map |
-| `h_eff` | `1 - u` | As `1 - z` of section 8.8.1 of [RFC 9380][h2c] |
-| `H` of KeyGen | SHA-512, `L = 77` | Section 2.2 of [draft-irtf-cfrg-bls-signature-07][bls] asks for at least 409 bits |
-| Subgroup checks | G1 `[u^4]P = (beta x, -y)` <br> G2 `psi(Q) = [u]Q` | Section 5.4.1 of [draft-irtf-cfrg-pairing-friendly-curves-16][pfc] allows any method |
-| Pairing | Cube of the optimal ate pairing | Hard part `3 (p^8 - p^4 + 1) / r` as RELIC, bilinear as 3 does not divide `r` |
-| Sizes | Signature 64 <br> Public key 256 <br> Secret key 52 | Bytes. `Fp4` is serialized as `(c0 + c1 u) + (c2 + c3 u) v` with `m = 4` and `n = 64` |
-| Point form | Compressed only | Section 5.6.1 of [draft-irtf-cfrg-pairing-friendly-curves-16][pfc] |
-| Identity | Decodes, KeyValidate refuses it as a public key | Section 5.6.2 of [draft-irtf-cfrg-pairing-friendly-curves-16][pfc] |
-| Zero scalar | `Fr` reads it, `SecretKey` refuses it | Section 5.6.3 of [draft-irtf-cfrg-pairing-friendly-curves-16][pfc], `1 <= SK < r` of section 2.3 of [draft-irtf-cfrg-bls-signature-07][bls] |
-| Threshold | `Signature::recover`, `PublicKey::derive_share` | Outside [draft-irtf-cfrg-bls-signature-07][bls]. Refuses fewer than two shares, zero or repeated ids, and inputs or results at infinity |
+| Ciphersuite | `BLS24509G1_XMD:SHA-384_SVDW_RO_`, `k = 192`, `L = 88` | |
+| `H` of KeyGen | SHA-512, `L = 77` | |
+| Sizes | Signature 64 <br> Public key 256 <br> Secret key 52 | Bytes |
 | Oracle | [RELIC `97db921b`][relic] | `hash_to_curve` under both DSTs, multiples of the generators, SkToPk, Sign, PopProve, aggregate verification, recovery, decoding, the pairing |
 | Oracle | [kamel78/efficient-rust-pairings `bc646242`][kamel] | Multiples of its own generator of G2, the trace of the pairing |
 | Oracle | `contrib/gen_keygen.py` | KeyGen, with HKDF from the Python standard library |
@@ -54,9 +97,13 @@ bells = "0.1.0-beta"
 `bells` is released under the terms of the MIT license. Copyright &copy; 2026-present, The Dash Core developers. To
 read a copy of the license terms, visit <https://opensource.org/license/MIT>.
 
+[afg]: https://eprint.iacr.org/2024/1223
 [bls]: https://datatracker.ietf.org/doc/draft-irtf-cfrg-bls-signature/07/
 [cln]: https://eprint.iacr.org/2011/465
+[gnark]: https://github.com/Consensys/gnark-crypto/tree/v0.19.2/ecc/bls24-317
 [h2c]: https://datatracker.ietf.org/doc/rfc9380
+[hht]: https://eprint.iacr.org/2020/875
 [kamel]: https://github.com/kamel78/efficient-rust-pairings/tree/bc646242
 [pfc]: https://datatracker.ietf.org/doc/draft-irtf-cfrg-pairing-friendly-curves/16/
 [relic]: https://github.com/relic-toolkit/relic/tree/97db921b
+[wb19]: https://eprint.iacr.org/2019/403
