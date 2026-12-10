@@ -6,11 +6,10 @@
 
 //! Common test definitions.
 
-use crate::curve::CurveSpec;
 use crate::curve::Projective;
 use crate::encoding::lift_x;
 use crate::field::{Element, SignedField};
-use crate::group::{G1Curve, G2Curve, G1, G2};
+use crate::group::{G2Curve, G1, G2};
 use crate::h2c::hash_to_field;
 use crate::pairing::{final_exponentiation, miller_loop};
 use crate::params::{BaseField, Bls24Params, ScalarField};
@@ -194,22 +193,10 @@ fn scalar<P: Bls24Params>(hex: &str) -> P::Fr {
   P::Fr::from_be_bytes_reduced(&vec_from_hex(hex))
 }
 
-/// The generators of an oracle, its multiples by one. They are points of G1
-/// and G2, and its generator of G2 may differ from the generator of `P`.
-fn oracle_generators<P: Bls24Params>(corpus: &Corpus) -> (G1<P>, G2<P>) {
-  let vectors = corpus.vectors::<Multiple>("mul");
-  let one = vectors.iter().find(|v| scalar::<P>(&v.k) == P::Fr::ONE).unwrap();
-  let (g1, g2) = one.points::<P>();
-  assert!(bool::from(g1.0.is_on_curve()) && G1Curve::<P>::is_torsion_free(&g1.0) && !g1.is_infinity());
-  assert!(bool::from(g2.0.is_on_curve()) && G2Curve::<P>::is_torsion_free(&g2.0) && !g2.is_infinity());
-  (g1, g2)
-}
-
-/// Multiples of the generators of an oracle, as affine coordinates.
+/// Multiples of the generators against an oracle, as affine coordinates.
 pub(crate) fn assert_oracle_multiples<P: Bls24Params>(name: &str) {
-  let corpus = Corpus::open(env!("CARGO_MANIFEST_DIR"), name);
-  let (g1, g2) = oracle_generators::<P>(&corpus);
-  for v in corpus.vectors::<Multiple>("mul") {
+  let (g1, g2) = (G1::<P>::base_point(), G2::<P>::base_point());
+  for v in Corpus::open(env!("CARGO_MANIFEST_DIR"), name).vectors::<Multiple>("mul") {
     let k = scalar::<P>(&v.k);
     assert_eq!((g1.times(&k), g2.times(&k)), v.points::<P>(), "{v:?}");
   }
@@ -242,8 +229,8 @@ pub(crate) fn assert_oracle_pairings<P: Bls24Params>(name: &str) {
   }
 }
 
-/// The pairing of multiples of the generators of an oracle, by its trace over
-/// the base field, which no choice of tower changes.
+/// The pairing of multiples of the generators against an oracle, by its trace
+/// over the base field, which no choice of tower changes.
 #[cfg(any(feature = "p477", feature = "p509"))]
 pub(crate) fn assert_oracle_traces<P: Bls24Params>(name: &str) {
   #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
@@ -253,9 +240,8 @@ pub(crate) fn assert_oracle_traces<P: Bls24Params>(name: &str) {
     trace: String,
   }
 
-  let corpus = Corpus::open(env!("CARGO_MANIFEST_DIR"), name);
-  let (g1, g2) = oracle_generators::<P>(&corpus);
-  for v in corpus.vectors::<Trace>("pair") {
+  let (g1, g2) = (G1::<P>::base_point(), G2::<P>::base_point());
+  for v in Corpus::open(env!("CARGO_MANIFEST_DIR"), name).vectors::<Trace>("pair") {
     let mut e = pairing(&g1.times(&scalar::<P>(&v.a)), &g2.times(&scalar::<P>(&v.b)));
     let mut trace = P::Fp::ZERO;
     for _ in 0..24 {

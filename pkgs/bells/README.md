@@ -89,7 +89,7 @@ maps, of the subgroup checks and of the map to the curve are computed from the d
 | `H` of KeyGen | SHA-512, `L = 77` | |
 | Sizes | Signature 64 <br> Public key 256 <br> Secret key 52 | Bytes |
 | Oracle | [RELIC `97db921b`][relic] | `hash_to_curve` under both DSTs, multiples of the generators, SkToPk, Sign, PopProve, aggregate verification, recovery, decoding, the pairing |
-| Oracle | [kamel78/efficient-rust-pairings `bc646242`][kamel] | Multiples of its own generator of G2, the trace of the pairing |
+| Oracle | [kamel78/efficient-rust-pairings `bc646242`][kamel] | Multiples of the generators, the trace of the pairing |
 | Oracle | `contrib/gen_keygen.py` | KeyGen, with HKDF from the Python standard library |
 
 ## License
