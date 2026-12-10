@@ -11,9 +11,10 @@
 
 Fetches the `third_party/relic`, `third_party/efficient-rust-pairings` and
 `third_party/wycheproof` submodules at their pins when they are absent. Under
-`target/bells-corpus`, CMake builds RELIC and its program in `relic`, and
-Cargo the program in `kamel`. The corpora are written only when both
-programs and `gen_keygen.py` succeed.
+`target/bells-corpus`, CMake builds RELIC and its program in `relic`, Cargo
+the program in `kamel` and Go the program in `gnark`, with gnark-crypto as
+`go.sum` pins it. The corpora are written only when every program and
+`gen_keygen.py` succeed.
 
 Each corpus opens with a line naming the program that computed it and the
 UTC time it ran. A corpus whose JSON is unchanged keeps its line.
@@ -98,12 +99,13 @@ def check_pins() -> None:
 
 
 def build(out: Path, jobs: int) -> list[Path]:
-  """Build both oracles under *out* and return their programs.
+  """Build the oracles under *out* and return their programs.
 
   The output goes to a log there, named in the error when a build fails.
   """
   relic = out / "relic"
   kamel = out / "kamel"
+  gnark = out / "gnark" / "gen_gnark"
   manifest = HERE / "kamel" / "Cargo.toml"
   out.mkdir(parents=True, exist_ok=True)
   log = out / "build.log"
@@ -131,12 +133,13 @@ def build(out: Path, jobs: int) -> list[Path]:
         "--jobs",
         str(jobs),
       ],
+      ["go", "build", "-C", HERE / "gnark", "-o", gnark, "."],
     ]:
       try:
         run(cmd, log=sink)
       except RegenError as err:
         raise RegenError(f"the build failed, see {log}") from err
-  return [relic / "gen_relic", kamel / "release" / "bells-corpus-kamel"]
+  return [relic / "gen_relic", kamel / "release" / "bells-corpus-kamel", gnark]
 
 
 def write(path: Path, program: Path, body: bytes) -> None:
@@ -187,9 +190,10 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
   args = parse_args()
   check_pins()
-  relic, kamel = build(args.build.resolve(), args.jobs)
+  relic, kamel, gnark = build(args.build.resolve(), args.jobs)
   keygen = HERE / "gen_keygen.py"
   output = {
+    "oracle_bls24_317_gnark": (HERE / "gnark" / "main.go", run([gnark])),
     "oracle_bls24_509_relic": (HERE / "relic" / "gen_relic.cpp", run([relic])),
     **{
       f"oracle_bls24_{curve}_kamel": (
