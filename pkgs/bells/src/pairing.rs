@@ -89,8 +89,6 @@ struct Pair<P: Bls24Params> {
   g1: Affine<P::Fp>,
   /// The point of G2.
   g2: Affine<Fp4<P>>,
-  /// The negation of `g2`, for the negative digits of the seed.
-  g2_negative: Affine<Fp4<P>>,
   /// The multiple of `g2` the loop has reached.
   running: Projective<G2Curve<P>>,
 }
@@ -107,7 +105,6 @@ pub(crate) fn miller_loop<P: Bls24Params>(pairs: &[(G1<P>, G2<P>)]) -> Fp24<P> {
       Some(Pair {
         g1,
         g2,
-        g2_negative: Affine { x: g2.x, y: -g2.y },
         running: Projective::from_affine(g2.x, g2.y),
       })
     })
@@ -123,8 +120,8 @@ pub(crate) fn miller_loop<P: Bls24Params>(pairs: &[(G1<P>, G2<P>)]) -> Fp24<P> {
     }
     if *digit != 0 {
       for pair in &mut pairs {
-        let addend = if *digit == 1 { pair.g2 } else { pair.g2_negative };
-        let line = pair.running.add_with_line(&addend);
+        let y = if *digit == 1 { pair.g2.y } else { -pair.g2.y };
+        let line = pair.running.add_with_line(&Affine { x: pair.g2.x, y });
         f = mul_by_line(f, &line, &pair.g1);
       }
     }
