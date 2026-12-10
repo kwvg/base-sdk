@@ -3,6 +3,7 @@ load("//bazel:rust.bzl", "dash_rust_library")
 dash_rust_library(
     name = "bells",
     crate_features = [
+        "__k24",
         "full",
         "p317",
         "p477",

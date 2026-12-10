@@ -504,7 +504,7 @@
           "FILE:@@//Cargo.lock 8138943f8e4d80f5d6a622aa9b8b54b297abbe9879c6e42bef13ecee625b22ae",
           "FILE:@@//Cargo.toml fc6b7e01c51ce2ae1aa4b96903f715a853ef5439cc950e1de9d5437d10eeb88f",
           "FILE:@@//meta/bazel/Cargo.toml 74cc7e409fdf08159b8b0f0ededa188ad73d80aca4a381cea71f53521afc86dd",
-          "FILE:@@//pkgs/bells/Cargo.toml a74e20ee27c2f3e1adb985eb0c3a0e7a561e9dd0381808017c3d0c1b410c7607",
+          "FILE:@@//pkgs/bells/Cargo.toml 54561e7cbf0b7b26b9bf4caac511cc598c7c65f0d243cb9d4cdb03a7e0215316",
           "FILE:@@//meta/dev/Cargo.toml d432e233c8c7d95f4bdb381168a23b755d3af6c39f033fa5303f10cba5c705a3",
           "FILE:@@//pkgs/num/Cargo.toml 046e6f3fddf3df39050c3b7fbf02f1076737e672aed9c3e550cc62a2277f1c7e",
           "FILE:@@//pkgs/types/Cargo.toml e33c522824e223d80c276edd019a96b72a48322cc033adbf92f09cf57862aca5",

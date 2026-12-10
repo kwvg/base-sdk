@@ -31,25 +31,11 @@ bench = false
 default = []
 std = []
 full = ["p317", "p477", "p509", "std"]
-p317 = [
-  "dep:crypto-bigint",
-  "dep:digest",
-  "dep:hkdf",
-  "dep:hmac",
-  "dep:rand_core",
-  "dep:sha2",
-  "dep:subtle",
-]
-p477 = [
-  "dep:crypto-bigint",
-  "dep:digest",
-  "dep:hkdf",
-  "dep:hmac",
-  "dep:rand_core",
-  "dep:sha2",
-  "dep:subtle",
-]
-p509 = [
+p317 = ["__k24"]
+p477 = ["__k24"]
+p509 = ["__k24"]
+# The dependencies of the curves, enabled through them.
+__k24 = [
   "dep:crypto-bigint",
   "dep:digest",
   "dep:hkdf",
