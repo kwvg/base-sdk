@@ -179,6 +179,32 @@ constexpr std::array<SmallFp4, 10> kDecodeG2 = {{
   {{6, 6, 6, 6}, "four coefficients of 6"},
 }};
 
+//! The generator of G2, the cofactor times the point of abscissa 2, by the
+//! coefficients of its abscissa and its ordinate. RELIC sets the multiple of
+//! the point of abscissa 2 + v as its own.
+constexpr std::array<std::array<std::string_view, 4>, 2> kGenerator2 = {{
+  {
+    "123cc561d1499dae80798048d9f46fdbfcbcd51c4508d60a0c46179bcbff78f80d597747c6b5b97953e9d6258699"
+    "2e2c2a1fc5462c47ae295c72638e85273f8f",
+    "0f97c7e528532cf37f3b8a21fdc07f53f2260d16bb6fa7aecfbce145377167600553784fe96252efecbb3720d2f0"
+    "7bc6f33dfd5aa25dbffd4510405463ffc9f3",
+    "03de8a4c14160d408a6bea37ba5d3444acd95078eca5a76ca38efaf845f4138540b701bb015b5a69ce63d0c815b9"
+    "4d4a566e0860e776b2910be8fc05926fd0f6",
+    "086c71f1c9a51ae6aeec302981522c554f80479568fbd94cc88f13507a9dfb996eedbb728f17104aa0b8bdc129ef"
+    "769a644f991180ed0ea144b6b335ea6c48a5",
+  },
+  {
+    "0c7953c751a321fcee30fcfd7897b5e6fe2df1eed13ecbd99584f6f4a915eed9d0de0c254568d8ffaba5431cd618"
+    "79148038c4b420ff7dec044b3322655c91eb",
+    "0ee4df146811c6677452772ff571ba3a4084ef493a598035ed97041e0d0b794dd61bbe5fbf6de8b4acd3784108e7"
+    "d4d297183a0f5b3819c78a58de40bcc3741d",
+    "06ed0ec4a37bb33e3f404cca5bc93ba0b9ae66357692a40b396ad84023f6d0244a000978e5f4f4c8b5cf43961466"
+    "ba245b4ed05c6f61a6720780929174abf85a",
+    "05f972beae3500743c88ded72b744ef5df15e4c28a008f896251220977348789bcb8cd7a867094dff1cf084a4119"
+    "7d3e144237174c32b167a48c2e0b453cc933",
+  },
+}};
+
 constexpr size_t kFpBytes = 64;
 constexpr size_t kScalarBytes = 52;
 constexpr uint8_t kCompressed = 0x80;
@@ -376,8 +402,15 @@ G1 Generator1()
 G2 Generator2()
 {
   G2 out;
-  ep4_curve_get_gen(out.v);
-  ep4_norm(out.v, out.v);
+  for (size_t i = 0; i < 4; ++i) {
+    const std::string_view x = kGenerator2[0].at(i);
+    const std::string_view y = kGenerator2[1].at(i);
+    fp_read_str(out.v->x[i / 2][i % 2], x.data(), x.size(), 16);
+    fp_read_str(out.v->y[i / 2][i % 2], y.data(), y.size(), 16);
+  }
+  fp4_set_dig(out.v->z, 1);
+  out.v->coord = EC_AFFIN;
+  Require(ep4_on_curve(out.v) == 1, "the generator of G2 is off the twist");
   return out;
 }
 
