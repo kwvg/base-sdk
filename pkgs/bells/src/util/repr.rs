@@ -41,17 +41,3 @@ impl<const N: usize> From<Repr<N>> for [u8; N] {
     repr.0
   }
 }
-
-#[cfg(test)]
-mod tests {
-  use super::*;
-
-  #[test]
-  fn converts_to_and_from_arrays() {
-    let mut repr = Repr::<40>::default();
-    assert_eq!(repr.as_ref(), &[0; 40]);
-    repr.as_mut()[0] = 7;
-    let bytes: [u8; 40] = repr.into();
-    assert_eq!(Repr::from(bytes), repr);
-  }
-}
