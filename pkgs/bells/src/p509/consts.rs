@@ -41,7 +41,7 @@ pub type Fp = FpOf<FpModulus, { U512::LIMBS }>;
 /// The scalar field.
 pub type Fr = FrOf<FrModulus, { U448::LIMBS }, 52>;
 
-/// `-u` for the seed `u = -2^51 - 2^28 + 2^11 - 1`.
+/// The seed `u = -2^51 - 2^28 + 2^11 - 1`.
 ///
 /// # References
 ///
@@ -50,7 +50,7 @@ pub type Fr = FrOf<FrModulus, { U448::LIMBS }, 52>;
 ///   <https://eprint.iacr.org/2011/465>
 ///
 ///   > -1 + 2^11 - 2^28 - 2^51 | 4 | 509 | 409 | 205
-pub(super) const SEED_ABS: u64 = 0x800000ffff801;
+pub(super) const SEED: i64 = -0x800000ffff801;
 
 /// `b` of the seeds `7 mod 72`.
 ///

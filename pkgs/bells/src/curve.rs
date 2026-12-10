@@ -161,16 +161,23 @@ impl<C: CurveSpec> Projective<C> {
   }
 
   /// Returns the point times a public `value`.
-  pub(crate) fn mul_vartime_u64(&self, value: u64) -> Self {
-    let negative = self.neg();
-    naf(value).iter().rev().fold(Self::IDENTITY, |product, digit| {
-      let product = product.double();
-      match digit {
-        1 => product.add(self),
-        -1 => product.add(&negative),
-        _ => product,
-      }
-    })
+  pub(crate) fn mul_vartime(&self, value: i64) -> Self {
+    let (plus, minus) = if value < 0 {
+      (self.neg(), *self)
+    } else {
+      (*self, self.neg())
+    };
+    naf(value.unsigned_abs())
+      .iter()
+      .rev()
+      .fold(Self::IDENTITY, |product, digit| {
+        let product = product.double();
+        match digit {
+          1 => product.add(&plus),
+          -1 => product.add(&minus),
+          _ => product,
+        }
+      })
   }
 }
 
@@ -227,14 +234,11 @@ mod tests {
     assert!(bool::from(p.add(&p.neg()).is_identity()));
     assert_eq!(p.add(&Projective::IDENTITY), p);
     assert!(bool::from(Projective::<G1Curve<P>>::IDENTITY.double().is_identity()));
-    assert_eq!(p.mul_vartime_u64(5), p.double().double().add(&p));
-    assert_eq!(p.mul_vartime_u64(3), p.add(&p).add(&p));
-    assert_eq!(
-      p.mul_vartime_u64(P::SEED_ABS),
-      p.mul_vartime_be(&P::SEED_ABS.to_be_bytes())
-    );
-    for k in [0u64, 1, 2, 15, 16, 17, 0x1234_5678_9abc_def1] {
-      assert_eq!(p.mul_ct(&P::Fr::from(k)), p.mul_vartime_u64(k), "{k}");
+    assert_eq!(p.mul_vartime(5), p.double().double().add(&p));
+    assert_eq!(p.mul_vartime(-3), p.add(&p).add(&p).neg());
+    for k in [0u64, 1, 2, 15, 16, 17, 0x1234_5678_9abc_def1, P::SEED.unsigned_abs()] {
+      assert_eq!(p.mul_ct(&P::Fr::from(k)), p.mul_vartime(k as i64), "{k}");
+      assert_eq!(p.mul_vartime(-(k as i64)), p.mul_vartime(k as i64).neg(), "{k}");
     }
     let minus_one = -P::Fr::ONE;
     assert_eq!(p.mul_ct(&minus_one), p.mul_vartime_be(minus_one.to_repr().as_ref()));

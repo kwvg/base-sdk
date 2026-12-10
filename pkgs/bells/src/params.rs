@@ -65,8 +65,8 @@ impl<T: Copy + Default + Send + Sync + 'static + AsRef<[u8]> + AsMut<[u8]> + Deb
 
 /// The parameters of one BLS24 curve.
 ///
-/// The seed `u` is negative, `r = u^8 - u^4 + 1`, `p = (u - 1)^2 r / 3 + u`
-/// is `3 mod 4` and G2 lies on the D-type twist `y^2 = x^3 + b / v`.
+/// For the seed `u`, `r = u^8 - u^4 + 1`, `p = (u - 1)^2 r / 3 + u` is
+/// `3 mod 4` and G2 lies on the D-type twist `y^2 = x^3 + b / v`.
 pub trait Bls24Params:
   'static + Copy + Debug + Default + Eq + core::hash::Hash + Send + Sync + crate::sealed::Sealed
 {
@@ -79,8 +79,8 @@ pub trait Bls24Params:
   /// The compressed encoding of a point of G2.
   type G2Repr: Repr;
 
-  /// `-u`, the absolute value of the seed.
-  const SEED_ABS: u64;
+  /// The seed `u`.
+  const SEED: i64;
 
   /// `b` of `y^2 = x^3 + b`.
   const B: Self::Fp;
@@ -135,7 +135,7 @@ mod tests {
   use super::*;
   use crate::field::Element;
   use crate::p509::Params;
-  use crate::tests::{be_words, modulus_be, order_be, wide, TestRng};
+  use crate::tests::{be_words, modulus_be, order_be, seed_plus, wide, TestRng};
 
   use crypto_bigint::U4096;
   use rand_core::Rng;
@@ -144,15 +144,13 @@ mod tests {
   /// `r` and `p` follow from the seed. `p` is `3 mod 4` and passes the
   /// Miller-Rabin test to eight bases.
   fn assert_family<P: Bls24Params>() {
-    let (p, r, s) = (
-      wide(&modulus_be::<P>()),
-      wide(&order_be::<P>()),
-      U4096::from(P::SEED_ABS),
-    );
+    let (p, r) = (wide(&modulus_be::<P>()), wide(&order_be::<P>()));
+    let (s, less) = (seed_plus::<P>(0), seed_plus::<P>(-1));
     let (one, three) = (U4096::ONE, U4096::from(3u64));
     let s4 = s * s * s * s;
     assert_eq!(r, s4 * s4 - s4 + one);
-    assert_eq!(three * p + three * s, (s + one) * (s + one) * r);
+    let tripled = if P::SEED < 0 { p + s } else { p - s } * three;
+    assert_eq!(tripled, less * less * r);
     assert_eq!(p.as_words()[0] % 4, 3);
     let half = be_words(p.shr_vartime(1).to_be_bytes().as_ref());
     for base in [2, 3, 5, 7, 11, 13, 17, 19] {

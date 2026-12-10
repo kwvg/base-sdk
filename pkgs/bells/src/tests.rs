@@ -102,6 +102,11 @@ pub(crate) fn wide(bytes: &[u8]) -> U4096 {
   U4096::from_be_slice(&[&vec![0; U4096::BYTES - bytes.len()], bytes].concat())
 }
 
+/// `|u + offset|` for the seed `u`.
+pub(crate) fn seed_plus<P: Bls24Params>(offset: i64) -> U4096 {
+  U4096::from((P::SEED + offset).unsigned_abs())
+}
+
 /// `a / d`, which leaves no remainder.
 pub(crate) fn exact_div(a: U4096, d: U4096) -> U4096 {
   let (quotient, remainder) = a.div_rem(&NonZero::new(d).unwrap());

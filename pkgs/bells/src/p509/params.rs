@@ -22,7 +22,7 @@ impl Bls24Params for Params {
   type G1Repr = Repr<{ consts::BYTES }>;
   type G2Repr = Repr<{ 4 * consts::BYTES }>;
 
-  const SEED_ABS: u64 = consts::SEED_ABS;
+  const SEED: i64 = consts::SEED;
   const B: Fp = consts::B;
   const B_TWIST: [Fp; 4] = consts::B_TWIST;
   const G1_GENERATOR: [Fp; 2] = consts::G1_GENERATOR;

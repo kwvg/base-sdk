@@ -108,7 +108,7 @@ pub(crate) fn miller_loop<P: Bls24Params>(pairs: &[(G1<P>, G2<P>)]) -> Fp24<P> {
     })
     .collect();
 
-  let digits = naf(P::SEED_ABS);
+  let digits = naf(P::SEED.unsigned_abs());
   let mut f = Fp24::<P>::ONE;
   for digit in digits.iter().rev().skip(1) {
     f = f.square();
@@ -124,13 +124,19 @@ pub(crate) fn miller_loop<P: Bls24Params>(pairs: &[(G1<P>, G2<P>)]) -> Fp24<P> {
       }
     }
   }
-  f.conjugate()
+  // The loop ran to `|u|`, and the conjugate inverts a Miller function up to
+  // a factor the final exponentiation takes to one.
+  if P::SEED < 0 {
+    f.conjugate()
+  } else {
+    f
+  }
 }
 
 /// Returns the power to the seed, for `f` in the cyclotomic subgroup.
 fn pow_seed<P: Bls24Params>(f: Fp24<P>) -> Fp24<P> {
   let inverse = f.conjugate();
-  let digits = naf(P::SEED_ABS);
+  let digits = naf(P::SEED.unsigned_abs());
   let mut power = f;
   for digit in digits.iter().rev().skip(1) {
     power = power.cyclotomic_square();
@@ -140,7 +146,11 @@ fn pow_seed<P: Bls24Params>(f: Fp24<P>) -> Fp24<P> {
       _ => {}
     }
   }
-  power.conjugate()
+  if P::SEED < 0 {
+    power.conjugate()
+  } else {
+    power
+  }
 }
 
 /// Returns `f` to the power `3 * (p^24 - 1) / r`.
@@ -169,7 +179,7 @@ mod tests {
   use super::*;
   use crate::p509::{Fp, Fr, Params};
   use crate::params::{BaseField, ScalarField};
-  use crate::tests::{be_words, kamel_g2, modulus_be, order_be, sample_fp24, wide, KamelMultiple, TestRng};
+  use crate::tests::{be_words, kamel_g2, modulus_be, order_be, sample_fp24, seed_plus, wide, KamelMultiple, TestRng};
 
   use crypto_bigint::U4096;
   use dash_dev::{vec_from_hex, Corpus};
@@ -187,15 +197,13 @@ mod tests {
   /// the exponent is `lambda = 3 * (p^8 - p^4 + 1) / r`, checked by its product
   /// with `r`, and the easy part `(p^12 - 1) * (p^4 + 1)` is a Frobenius map.
   fn assert_final_exponent<P: Bls24Params>() {
-    let (p, r, s) = (
-      wide(&modulus_be::<P>()),
-      wide(&order_be::<P>()),
-      U4096::from(P::SEED_ABS),
-    );
+    let (p, r) = (wide(&modulus_be::<P>()), wide(&order_be::<P>()));
+    let (s, less) = (seed_plus::<P>(0), seed_plus::<P>(-1));
     let (one, three) = (U4096::ONE, U4096::from(3u64));
     let (s2, p2) = (s * s, p * p);
     let (s4, p4) = (s2 * s2, p2 * p2);
-    let lambda = (s + one) * (s + one) * (p - s) * (s2 + p2) * (s4 + p4 - one) + three;
+    let sum = if P::SEED < 0 { p - s } else { p + s };
+    let lambda = less * less * sum * (s2 + p2) * (s4 + p4 - one) + three;
     assert_eq!(lambda * r, (p4 * p4 - p4 + one) * three);
     let lambda = be_words(lambda.to_be_bytes().as_ref());
 

@@ -33,7 +33,7 @@ impl<P: Bls24Params> G1Curve<P> {
 
   /// Returns `h_eff * point` for `h_eff = 1 - u`.
   pub(crate) fn clear_cofactor(point: &Projective<Self>) -> Projective<Self> {
-    point.add(&point.mul_vartime_u64(P::SEED_ABS))
+    point.add(&point.mul_vartime(P::SEED).neg())
   }
 }
 
@@ -59,10 +59,7 @@ impl<P: Bls24Params> EncodedCurve for G1Curve<P> {
 
   /// Whether `u^4 * point` is `(BETA * x, -y)`.
   fn is_torsion_free(point: &Projective<Self>) -> bool {
-    let mut product = *point;
-    for _ in 0..4 {
-      product = product.mul_vartime_u64(P::SEED_ABS);
-    }
+    let product = (0..4).fold(*point, |product, _| product.mul_vartime(P::SEED));
     let image = Projective {
       x: point.x * P::BETA,
       y: -point.y,
@@ -93,11 +90,6 @@ impl<P: Bls24Params> G2Curve<P> {
       y: point.y.frobenius() * powers[3],
       z: point.z.frobenius(),
     }
-  }
-
-  /// Returns `u * point`.
-  pub(crate) fn mul_by_seed(point: &Projective<Self>) -> Projective<Self> {
-    point.mul_vartime_u64(P::SEED_ABS).neg()
   }
 }
 
@@ -134,7 +126,7 @@ impl<P: Bls24Params> EncodedCurve for G2Curve<P> {
 
   /// Whether `psi(point)` is `u * point`.
   fn is_torsion_free(point: &Projective<Self>) -> bool {
-    Self::psi(point) == Self::mul_by_seed(point)
+    Self::psi(point) == point.mul_vartime(P::SEED)
   }
 }
 
@@ -162,7 +154,8 @@ mod tests {
   use crate::prelude::*;
   use crate::scheme::{PublicKey, Signature};
   use crate::tests::{
-    exact_div, kamel_fp4, kamel_g2, modulus_be, order_be, sample_fp, sample_twist_points, wide, KamelMultiple, TestRng,
+    exact_div, kamel_fp4, kamel_g2, modulus_be, order_be, sample_fp, sample_twist_points, seed_plus, wide,
+    KamelMultiple, TestRng,
   };
   use crate::util::Repr;
 
@@ -176,13 +169,9 @@ mod tests {
   /// cofactor is prime to that of G1, which the check `psi(Q) = [u]Q` needs,
   /// and to `r`, so that `[r]Q = O` decides G2.
   fn assert_twist_cofactor<P: Bls24Params>() {
-    let (p, r, s) = (
-      wide(&modulus_be::<P>()),
-      wide(&order_be::<P>()),
-      U4096::from(P::SEED_ABS),
-    );
+    let (p, r) = (wide(&modulus_be::<P>()), wide(&order_be::<P>()));
     let (one, two, three) = (U4096::ONE, U4096::from(2u64), U4096::from(3u64));
-    let (p2, t) = (p * p, s - one);
+    let (p2, t) = (p * p, seed_plus::<P>(1));
     let t2 = two * p - t * t;
     let t4 = t2 * t2 - two * p2;
     let f = exact_div(two * two * p2 * p2 - t4 * t4, three).floor_sqrt_vartime();
@@ -203,7 +192,7 @@ mod tests {
       .map(|order| exact_div(order, r))
       .collect();
     assert_eq!(cofactors.len(), 1);
-    let h1 = exact_div((s + one) * (s + one), three);
+    let h1 = exact_div(seed_plus::<P>(-1) * seed_plus::<P>(-1), three);
     assert_eq!(cofactors[0].gcd(&h1), one);
     assert_eq!(cofactors[0].gcd(&r), one);
   }
@@ -259,13 +248,12 @@ mod tests {
       let psi = G2Curve::<P>::psi(&point);
       assert!(bool::from(psi.is_on_curve()));
       let psi2 = G2Curve::<P>::psi(&psi);
-      let trace = G2Curve::<P>::mul_by_seed(&psi).add(&psi);
+      let trace = psi.mul_vartime(P::SEED).add(&psi);
       let sum = psi2.add(&trace.neg()).add(&point.mul_vartime_be(&p));
       assert!(bool::from(sum.is_identity()));
     }
     let g2 = G2Curve::<P>::generator();
-    assert_eq!(G2Curve::<P>::psi(&g2), G2Curve::<P>::mul_by_seed(&g2));
-    assert_eq!(G2Curve::<P>::mul_by_seed(&g2).neg(), g2.mul_vartime_u64(P::SEED_ABS));
+    assert_eq!(G2Curve::<P>::psi(&g2), g2.mul_vartime(P::SEED));
   }
 
   #[rstest]
