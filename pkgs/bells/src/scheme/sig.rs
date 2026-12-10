@@ -138,10 +138,12 @@ impl<P: Bls24Params> Signature<P> {
   ///
   /// # Errors
   ///
-  /// Returns `CountMismatch` unless there is one message per key, `EmptyInput`
-  /// when no keys are given, `PointAtInfinity` when a key or the sum of the
-  /// keys of one message fails KeyValidate, and `VerifyFailed` when the
-  /// pairing check does not hold.
+  /// Returns `CountMismatch` unless there is one message per key and
+  /// `EmptyInput` when no keys are given.
+  ///
+  /// Returns `PointAtInfinity` when a key or the sum of the keys of one
+  /// message fails KeyValidate, and `VerifyFailed` when the pairing check
+  /// does not hold.
   pub fn aggregate_verify(&self, messages: &[&[u8]], pks: &[&PublicKey<P>]) -> Result<(), Error> {
     if pks.len() != messages.len() {
       return Err(Error::CountMismatch);

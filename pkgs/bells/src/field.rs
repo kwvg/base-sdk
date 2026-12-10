@@ -73,8 +73,13 @@ pub trait Element:
   }
 }
 
-/// A field with square roots, whose elements encodings compare with their
-/// negatives.
+/// A field with square roots, whose elements have an encoding and a sign.
+///
+/// # References
+///
+/// - Section 5.1, "Parameters and Notation",
+///   draft-irtf-cfrg-pairing-friendly-curves-16
+///   <https://datatracker.ietf.org/doc/draft-irtf-cfrg-pairing-friendly-curves/16/>
 pub trait SignedField: Element {
   /// Bytes of an encoded element.
   const BYTES: usize;
@@ -84,12 +89,6 @@ pub trait SignedField: Element {
 
   /// `OS2FE` of [`Self::BYTES`] bytes, none when a coefficient is not below
   /// the modulus or the length is wrong.
-  ///
-  /// # References
-  ///
-  /// - Section 5.1, "Parameters and Notation",
-  ///   draft-irtf-cfrg-pairing-friendly-curves-16
-  ///   <https://datatracker.ietf.org/doc/draft-irtf-cfrg-pairing-friendly-curves/16/>
   fn from_be_bytes(bytes: &[u8]) -> CtOption<Self>;
 
   /// Writes [`Self::BYTES`] bytes, the highest coefficient first.
@@ -100,12 +99,6 @@ pub trait SignedField: Element {
   fn sqrt_vartime(&self) -> Option<Self>;
 
   /// `sign_GF_p` over the coefficients of the element.
-  ///
-  /// # References
-  ///
-  /// - Section 5.1, "Parameters and Notation",
-  ///   draft-irtf-cfrg-pairing-friendly-curves-16
-  ///   <https://datatracker.ietf.org/doc/draft-irtf-cfrg-pairing-friendly-curves/16/>
   fn is_larger_than_negative(&self) -> Choice;
 }
 
