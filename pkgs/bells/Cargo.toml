@@ -30,7 +30,16 @@ bench = false
 [features]
 default = []
 std = []
-full = ["p509", "std"]
+full = ["p477", "p509", "std"]
+p477 = [
+  "dep:crypto-bigint",
+  "dep:digest",
+  "dep:hkdf",
+  "dep:hmac",
+  "dep:rand_core",
+  "dep:sha2",
+  "dep:subtle",
+]
 p509 = [
   "dep:crypto-bigint",
   "dep:digest",

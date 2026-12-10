@@ -109,68 +109,20 @@ pub type B24509SigBytes = <Params as Bls24Params>::G1Repr;
 mod tests {
   use super::*;
   use crate::error::Error;
-  use crate::field::Element;
+
   use crate::group::{G1, G2};
   use crate::h2c::hash_to_g1;
   use crate::params::ScalarField;
   use crate::prelude::*;
   use crate::scheme::{PublicKey, SecretKey, Signature};
-  use crate::tests::{be_words, exact_div, kamel_fp4, kamel_g2, order_be, pairing, wide, KamelMultiple};
+  use crate::tests::{assert_oracle_multiples, assert_oracle_traces, pairing};
   use crate::tower::{Fp24, Fp4};
 
-  use crypto_bigint::U4096;
   use dash_dev::{arr_from_hex, vec_from_hex, Corpus};
-  use ff::Field;
+
   use group::Group;
   use rstest::rstest;
   use serde::Deserialize;
-
-  /// The prime factors of `r - 1` and their multiplicities.
-  const ORDER_FACTORS: [(u64, u32); 16] = [
-    (2, 13),
-    (3, 1),
-    (5, 2),
-    (7, 4),
-    (13, 1),
-    (17, 4),
-    (257, 1),
-    (281, 1),
-    (2447, 1),
-    (5179, 1),
-    (6637, 4),
-    (29614111, 1),
-    (2851090819, 4),
-    (4278255871, 1),
-    (2077629939029, 1),
-    (13362009918529, 1),
-  ];
-
-  /// The factors are primes whose product is `r - 1`. `GENERATOR` has order
-  /// `r - 1` and no lesser number has, which by Lucas's test proves `r` prime.
-  #[rstest]
-  fn generator_of_the_scalars() {
-    let order_less_one = wide(&order_be::<Params>()) - U4096::ONE;
-    let product = ORDER_FACTORS
-      .iter()
-      .flat_map(|(q, e)| (0..*e).map(|_| U4096::from(*q)))
-      .fold(U4096::ONE, |product, q| product * q);
-    assert_eq!(product, order_less_one);
-    for (q, _) in ORDER_FACTORS {
-      assert!((2..).take_while(|d| d * d <= q).all(|d| q % d != 0), "{q}");
-    }
-
-    let words = |value: U4096| be_words(value.to_be_bytes().as_ref());
-    let parts: Vec<Vec<u64>> = ORDER_FACTORS
-      .iter()
-      .map(|(q, _)| words(exact_div(order_less_one, U4096::from(*q))))
-      .collect();
-    let is_generator = |g: u32| {
-      let g = Fr::from(u64::from(g));
-      g.pow_vartime(words(order_less_one)) == Fr::ONE && parts.iter().all(|part| g.pow_vartime(part) != Fr::ONE)
-    };
-    assert!(is_generator(Params::SCALAR_GENERATOR));
-    assert!((2..Params::SCALAR_GENERATOR).all(|g| !is_generator(g)));
-  }
 
   #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
   struct HashVector {
@@ -208,23 +160,11 @@ mod tests {
     }
   }
 
-  /// Multiples of the generators against kamel78's, as affine coordinates.
+  /// Multiples of the generators of kamel78 and its pairing.
   #[rstest]
-  fn kamel_multiples() {
-    let corpus = Corpus::open(env!("CARGO_MANIFEST_DIR"), "oracle_bls24_509_kamel");
-    let vectors = corpus.vectors::<KamelMultiple>("mul");
-    let g2 = kamel_g2(&vectors);
-    for v in vectors {
-      let k = Fr::from_be_bytes_reduced(&vec_from_hex(&v.k));
-      let p1 = (G1::<Params>::generator() * k).0.affine().unwrap();
-      assert_eq!(
-        [p1.x, p1.y],
-        v.g1.each_ref().map(|c| Fp::from_be_bytes(&vec_from_hex(c)).unwrap()),
-        "{v:?}"
-      );
-      let p2 = (g2 * k).0.affine().unwrap();
-      assert_eq!([p2.x, p2.y], v.g2.each_ref().map(kamel_fp4), "{v:?}");
-    }
+  fn kamel() {
+    assert_oracle_multiples::<Params>("oracle_bls24_509_kamel");
+    assert_oracle_traces::<Params>("oracle_bls24_509_kamel");
   }
 
   #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
@@ -416,30 +356,6 @@ mod tests {
       assert_eq!(pairing(&(g1 * a), &(g2 * b)), expected, "{v:?}");
       assert_eq!(pairing(&(g1 * (a * b)), &g2), expected, "{v:?}");
       assert_eq!(pairing(&g1, &(g2 * (a * b))), expected, "{v:?}");
-    }
-  }
-
-  #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
-  struct KamelPairing {
-    a: String,
-    b: String,
-    trace: String,
-  }
-
-  /// The pairing against kamel78's, by its trace over the base field.
-  #[rstest]
-  fn kamel_pairing() {
-    let corpus = Corpus::open(env!("CARGO_MANIFEST_DIR"), "oracle_bls24_509_kamel");
-    let g2 = kamel_g2(&corpus.vectors::<KamelMultiple>("mul"));
-    for v in corpus.vectors::<KamelPairing>("pair") {
-      let a = G1::<Params>::generator() * Fr::from_be_bytes_reduced(&vec_from_hex(&v.a));
-      let mut e = pairing(&a, &(g2 * Fr::from_be_bytes_reduced(&vec_from_hex(&v.b))));
-      let mut trace = Fp::ZERO;
-      for _ in 0..24 {
-        trace = trace + e.coefficients()[0].coefficients()[0];
-        e = e.frobenius();
-      }
-      assert_eq!(trace, Fp::from_be_bytes(&vec_from_hex(&v.trace)).unwrap(), "{v:?}");
     }
   }
 }

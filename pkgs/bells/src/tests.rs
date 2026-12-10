@@ -7,11 +7,10 @@
 //! Common test definitions.
 
 use crate::curve::Projective;
-use crate::encoding::lift_x;
+use crate::encoding::{lift_x, EncodedCurve};
 use crate::field::Element;
-use crate::group::{G2Curve, G1, G2};
+use crate::group::{G1Curve, G2Curve, G1, G2};
 use crate::h2c::hash_to_field;
-use crate::p509::{Fp, Fr, Params};
 use crate::pairing::{final_exponentiation, miller_loop};
 use crate::params::{BaseField, Bls24Params, ScalarField};
 use crate::prelude::*;
@@ -19,7 +18,7 @@ use crate::scheme::SecretKey;
 use crate::tower::{Fp24, Fp4};
 
 use crypto_bigint::{NonZero, U4096};
-use dash_dev::vec_from_hex;
+use dash_dev::{vec_from_hex, Corpus};
 use ff::Field;
 use serde::Deserialize;
 
@@ -27,6 +26,7 @@ use serde::Deserialize;
 macro_rules! per_curve {
   ($name:ident, $assertion:ident) => {
     #[rstest::rstest]
+    #[cfg_attr(feature = "p477", case::p477($assertion::<$crate::p477::Params>))]
     #[cfg_attr(feature = "p509", case::p509($assertion::<$crate::p509::Params>))]
     fn $name(#[case] assertion: fn()) {
       assertion();
@@ -163,31 +163,71 @@ impl rand_core::TryRng for TestRng {
 
 impl rand_core::TryCryptoRng for TestRng {}
 
-/// A multiple of kamel78's generators, in affine coordinates.
+/// A multiple of the generators of an oracle, in affine coordinates.
 #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
-pub(crate) struct KamelMultiple {
-  pub(crate) k: String,
-  pub(crate) g1: [String; 2],
-  pub(crate) g2: [[String; 4]; 2],
+struct Multiple {
+  k: String,
+  g1: [String; 2],
+  g2: [[String; 4]; 2],
 }
 
-/// An element of `Fp4` from kamel78's coefficients.
-pub(crate) fn kamel_fp4(coefficients: &[String; 4]) -> Fp4<Params> {
-  Fp4::from_coefficients(
-    coefficients
-      .each_ref()
-      .map(|c| Fp::from_be_bytes(&vec_from_hex(c)).unwrap()),
-  )
+impl Multiple {
+  /// The points, with each coordinate below the prime.
+  fn points<P: Bls24Params>(&self) -> (G1<P>, G2<P>) {
+    let fp = |hex: &String| P::Fp::from_be_bytes(&vec_from_hex(hex)).unwrap();
+    let fp4 = |hexes: &[String; 4]| Fp4::<P>::from_coefficients(hexes.each_ref().map(fp));
+    (
+      G1(Projective::from_affine(fp(&self.g1[0]), fp(&self.g1[1]))),
+      G2(Projective::from_affine(fp4(&self.g2[0]), fp4(&self.g2[1]))),
+    )
+  }
 }
 
-/// kamel78's generator of G2, which is not RELIC's, from its multiple by one.
-pub(crate) fn kamel_g2(vectors: &[KamelMultiple]) -> G2<Params> {
-  let one = vectors
-    .iter()
-    .find(|v| Fr::from_be_bytes_reduced(&vec_from_hex(&v.k)) == Fr::ONE)
-    .unwrap();
-  let point = G2(Projective::from_affine(kamel_fp4(&one.g2[0]), kamel_fp4(&one.g2[1])));
-  assert!(bool::from(point.0.is_on_curve()) && !bool::from(point.0.is_identity()));
-  assert!(bool::from(point.0.mul_vartime_be(&order_be::<Params>()).is_identity()));
-  point
+/// A scalar from big-endian hex.
+fn scalar<P: Bls24Params>(hex: &str) -> P::Fr {
+  P::Fr::from_be_bytes_reduced(&vec_from_hex(hex))
+}
+
+/// The generators of an oracle, its multiples by one. They are points of G1
+/// and G2, and its generator of G2 may differ from the generator of `P`.
+fn oracle_generators<P: Bls24Params>(corpus: &Corpus) -> (G1<P>, G2<P>) {
+  let vectors = corpus.vectors::<Multiple>("mul");
+  let one = vectors.iter().find(|v| scalar::<P>(&v.k) == P::Fr::ONE).unwrap();
+  let (g1, g2) = one.points::<P>();
+  assert!(bool::from(g1.0.is_on_curve()) && G1Curve::<P>::is_torsion_free(&g1.0) && !g1.is_infinity());
+  assert!(bool::from(g2.0.is_on_curve()) && G2Curve::<P>::is_torsion_free(&g2.0) && !g2.is_infinity());
+  (g1, g2)
+}
+
+/// Multiples of the generators of an oracle, as affine coordinates.
+pub(crate) fn assert_oracle_multiples<P: Bls24Params>(name: &str) {
+  let corpus = Corpus::open(env!("CARGO_MANIFEST_DIR"), name);
+  let (g1, g2) = oracle_generators::<P>(&corpus);
+  for v in corpus.vectors::<Multiple>("mul") {
+    let k = scalar::<P>(&v.k);
+    assert_eq!((g1.times(&k), g2.times(&k)), v.points::<P>(), "{v:?}");
+  }
+}
+
+/// The pairing of multiples of the generators of an oracle, by its trace over
+/// the base field, which no choice of tower changes.
+pub(crate) fn assert_oracle_traces<P: Bls24Params>(name: &str) {
+  #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
+  struct Trace {
+    a: String,
+    b: String,
+    trace: String,
+  }
+
+  let corpus = Corpus::open(env!("CARGO_MANIFEST_DIR"), name);
+  let (g1, g2) = oracle_generators::<P>(&corpus);
+  for v in corpus.vectors::<Trace>("pair") {
+    let mut e = pairing(&g1.times(&scalar::<P>(&v.a)), &g2.times(&scalar::<P>(&v.b)));
+    let mut trace = P::Fp::ZERO;
+    for _ in 0..24 {
+      trace = trace + e.coefficients()[0].coefficients()[0];
+      e = e.frobenius();
+    }
+    assert_eq!(trace, P::Fp::from_be_bytes(&vec_from_hex(&v.trace)).unwrap(), "{v:?}");
+  }
 }
