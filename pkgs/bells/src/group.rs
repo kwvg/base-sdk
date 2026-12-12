@@ -34,7 +34,7 @@ impl<P: Bls24Params> G1Curve<P> {
   ///
   /// - Section 7, "Clearing the Cofactor", RFC 9380 <https://datatracker.ietf.org/doc/rfc9380>
   pub(crate) fn clear_cofactor(point: &Projective<Self>) -> Projective<Self> {
-    point.add(&point.mul_vartime(P::SEED).neg())
+    point.add_vartime(&point.mul_vartime(P::SEED).neg())
   }
 }
 

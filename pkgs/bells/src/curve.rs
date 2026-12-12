@@ -154,6 +154,50 @@ impl<C: CurveSpec> Projective<C> {
     product
   }
 
+  /// Returns the sum of any two public points of the curve. `add` gives
+  /// `(0, 0, 0)` exactly for a difference of order 2, and the chord through
+  /// the two points gives the sum then.
+  ///
+  /// # References
+  ///
+  /// - Sections 2 and 3, "Preliminaries" and "Complete addition formulas",
+  ///   "Complete addition formulas for prime order elliptic curves", IACR
+  ///   ePrint 2015/1060 <https://eprint.iacr.org/2015/1060>
+  ///
+  ///   > Then either X3 , Y3 and Z3 are all zero at P and Q, or else
+  ///   > (X3 : Y3 : Z3 ) is an element of E(K) and is equal to P + Q. If the
+  ///   > first holds, we say that the pair (P, Q) is exceptional for the
+  ///   > addition law.
+  ///
+  ///   > Bosma and Lenstra prove that a pair of points (P, Q) is exceptional
+  ///   > for this addition law if and only if P - Q is a point of order two.
+  ///
+  /// - Section 2.2.1, "Elliptic Curves over Fp", SEC 1: Elliptic Curve
+  ///   Cryptography, version 2.0 <https://www.secg.org/sec1-v2.pdf>
+  ///
+  ///   > 3. Rule to add two points with the same x-coordinates when the points
+  ///   > are either distinct or have y-coordinate 0
+  ///
+  ///   > 4. Rule to add two points with different x-coordinates
+  pub(crate) fn add_vartime(&self, rhs: &Self) -> Self {
+    let sum = self.add(rhs);
+    if !bool::from(sum.z.is_zero() & sum.y.is_zero()) {
+      return sum;
+    }
+    match (self.affine(), rhs.affine()) {
+      (None, _) => *rhs,
+      (_, None) => *self,
+      // Points of one abscissa differ by a point of order 2 only as `P`
+      // and `-P`.
+      (Some(p), Some(q)) if p.x == q.x => Self::IDENTITY,
+      (Some(p), Some(q)) => {
+        let slope = (q.y - p.y) * (q.x - p.x).invert().unwrap_or(C::Base::ZERO);
+        let x = slope.square() - p.x - q.x;
+        Self::from_affine(x, slope * (p.x - x) - p.y)
+      }
+    }
+  }
+
   /// Returns the point times a public number given as big-endian bytes.
   #[cfg(all(test, feature = "p509"))]
   pub(crate) fn mul_vartime_be(&self, scalar: &[u8]) -> Self {
@@ -162,7 +206,7 @@ impl<C: CurveSpec> Projective<C> {
       for shift in (0..8).rev() {
         product = product.double();
         if (byte >> shift) & 1 == 1 {
-          product = product.add(self);
+          product = product.add_vartime(self);
         }
       }
     }
@@ -182,8 +226,8 @@ impl<C: CurveSpec> Projective<C> {
       .fold(Self::IDENTITY, |product, digit| {
         let product = product.double();
         match digit {
-          1 => product.add(&plus),
-          -1 => product.add(&minus),
+          1 => product.add_vartime(&plus),
+          -1 => product.add_vartime(&minus),
           _ => product,
         }
       })

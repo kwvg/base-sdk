@@ -117,7 +117,9 @@ pub(crate) fn map_to_curve<P: Bls24Params>(u: P::Fp) -> Projective<G1Curve<P>> {
 /// - Section 3, "Encoding Byte Strings to Elliptic Curves", RFC 9380 <https://datatracker.ietf.org/doc/rfc9380>
 pub(crate) fn hash_to_g1<P: Bls24Params>(message: &[u8], dst: &[u8]) -> G1<P> {
   let [u0, u1] = hash_to_field::<P>(message, dst);
-  let sum = map_to_curve::<P>(u0).add(&map_to_curve::<P>(u1));
+  // The two points lie on the whole curve, where their difference can have
+  // order 2. The message is public.
+  let sum = map_to_curve::<P>(u0).add_vartime(&map_to_curve::<P>(u1));
   Point(G1Curve::<P>::clear_cofactor(&sum))
 }
 
@@ -190,4 +192,25 @@ mod tests {
   }
 
   per_curve!(hash_to_curve, assert_hash_to_curve);
+
+  /// A point of the map and its sum with `(-1, 0)`, of order 2 on BLS24-509,
+  /// differ by that point. `add` loses their sum, and `add_vartime` keeps it
+  /// in the group after clearing.
+  #[rstest]
+  fn sum_across_order_two() {
+    use crate::p509::{Fp, Params};
+
+    let order_two = Projective::<G1Curve<Params>>::from_affine(-Fp::ONE, Fp::ZERO);
+    let q0 = map_to_curve::<Params>(Fp::ONE);
+    let q1 = q0.add(&order_two);
+    let sum = q0.add_vartime(&q1);
+    assert!(bool::from(q0.add(&q1).is_identity()));
+    assert_eq!(sum, q0.double().add(&order_two));
+    let clear = G1Curve::<Params>::clear_cofactor;
+    assert!(!bool::from(clear(&sum).is_identity()));
+    assert_eq!(clear(&sum), clear(&q0).add(&clear(&q1)));
+    assert_eq!(order_two.add_vartime(&Projective::IDENTITY), order_two);
+    assert_eq!(Projective::IDENTITY.add_vartime(&order_two), order_two);
+    assert!(bool::from(order_two.add_vartime(&order_two).is_identity()));
+  }
 }
