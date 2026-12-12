@@ -15,7 +15,7 @@ use crypto_bigint::{JacobiSymbol, Limb, NonZero, Uint};
 use ff::{Field, PrimeField};
 use rand_core::TryRng;
 use subtle::{Choice, ConditionallySelectable, ConstantTimeEq, ConstantTimeGreater, CtOption};
-use zeroize::Zeroize;
+use zeroize::{Zeroize, Zeroizing};
 
 use core::fmt::{Debug, Formatter, Result as FmtResult};
 use core::hash::Hash;
@@ -636,12 +636,11 @@ impl<P: Bls24Params, const L: usize, const N: usize> Field for Fr<P, L, N> {
 
   fn try_random<R: TryRng + ?Sized>(rng: &mut R) -> Result<Self, R::Error> {
     const { assert!(N <= 64, "a wide scalar fits 80 bytes") };
-    let mut wide = [0u8; 80];
+    // The buffer is wiped on drop, after an error of `rng` as well.
+    let mut wide = Zeroizing::new([0u8; 80]);
     let wide = &mut wide[..N + 16];
     rng.try_fill_bytes(wide)?;
-    let scalar = Self::from_be_bytes_reduced(wide);
-    wide.zeroize();
-    Ok(scalar)
+    Ok(Self::from_be_bytes_reduced(wide))
   }
 
   fn square(&self) -> Self {
