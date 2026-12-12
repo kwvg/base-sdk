@@ -396,6 +396,11 @@ class Derived:
     # bls-signature-07, section 2.2.
     self.expand_hash = sha2(2 * self.choice.level)
     self.key_hash = sha2(r.bit_length())
+    # `L = ceil((ceil(log2(p)) + k) / 8)` of hash_to_field, RFC 9380, section
+    # 5, and `L = ceil((3 * ceil(log2(r))) / 16)` of KeyGen, bls-signature-07,
+    # section 2.3.
+    self.l = -(-(p.bit_length() + self.choice.level) // 8)
+    self.keygen_l = -(-3 * r.bit_length() // 16)
     self.tower()
     self.curves()
     self.endomorphisms()
@@ -557,6 +562,7 @@ class Derived:
     require(root is not None, "-g(Z) 3 Z^2 is a square")
     (c3,) = root or (0,)
     self.svdw_z = z
+    # `c1` to `c4` of appendix F.1, with the root `c3` of `sgn0` zero.
     self.svdw_c: Element = (
       g(z),
       -z * pow(2, -1, p) % p,
@@ -590,38 +596,29 @@ class Derived:
     """Return each constant with its name and the rule it follows."""
     c, p, r = self.choice, self.p, self.r
     twist = "b / v" if self.twist == "D" else "b v"
-    factors = " ".join(str(q) for q in self.order_factors)
     return [
       ("bits", "The bits of p, which name the curve.", c.bits),
-      ("seed", f"x0 = {c.seed}. {c.seed_source}", self.x0),
+      ("seed", f"The seed x0 = {c.seed}. {c.seed_source}", self.x0),
       (
         "p",
-        "p = (x0 - 1)^2 r / 3 + x0, equation 1 of ePrint 2011/465. It passes"
-        " the Miller-Rabin test to the primes below 180 and is 3 mod 4, so"
-        " that Fp2 = Fp[u] / (u^2 + 1).",
+        "The prime of the base field, equation 1 of ePrint 2011/465.",
         self.fp_hex((p,))[0],
       ),
       (
         "r",
-        "r = x0^8 - x0^4 + 1, equation 1 of ePrint 2011/465. The entry"
-        " scalar_generator proves it prime.",
+        "The prime order of G1 and G2, equation 1 of ePrint 2011/465.",
         self.fr_hex(r),
       ),
       (
         "b",
-        "E is y^2 = x^3 + b, with b the least positive one whose curve has"
-        " the p - x0 points of the trace x0 + 1. Table 1 of ePrint 2011/465"
-        f" lists it for seeds that are {self.x0 % 72} mod 72.",
+        "b of E, y^2 = x^3 + b, table 1 of ePrint 2011/465.",
         self.b,
       ),
-      ("h1", "The cofactor of G1, (x0 - 1)^2 / 3.", even_hex(self.h1)),
+      ("h1", "The cofactor of G1.", even_hex(self.h1)),
       (
         "twist",
-        f"E' is y^2 = x^3 + {twist} over Fp4 = Fp2[v] / (v^2 - (1 + u)), a"
-        f" twist of type {self.twist}. Of b / v and b v it is the one with"
-        " an order that r divides, proposition 4 of ePrint 2011/465. v is"
-        " neither a square nor a cube in Fp4, so that Fp24 ="
-        " Fp4[w] / (w^6 - v).",
+        "The type of the twist E' that carries G2, proposition 4 of ePrint"
+        f" 2011/465. E' is y^2 = x^3 + {twist} over Fp4.",
         self.twist,
       ),
       (
@@ -630,99 +627,70 @@ class Derived:
         " which is how every element of Fp4 below is written.",
         self.fp_hex(self.e2.b),
       ),
-      (
-        "h2",
-        "The cofactor of G2. E' has p^4 + 1 - (t4 +- 3 f) / 2 points, for"
-        " the trace t4 of E over Fp4 and 4 p^4 = t4^2 + 3 f^2. It is prime"
-        " to h1 and to r, which the subgroup checks rely on.",
-        even_hex(self.h2),
-      ),
+      ("h2", "The cofactor of G2.", even_hex(self.h2)),
       (
         "h_eff",
-        "h_eff = 1 - x0 is h_eff of section 7 of RFC 9380, by the method of"
-        " section 5 of ePrint 2019/403. It takes 128 random points of E into"
-        " G1.",
+        "h_eff of section 7 of RFC 9380, by the method of section 5 of"
+        " ePrint 2019/403.",
         self.h_eff,
       ),
       (
         "beta",
-        "BETA = (t / f - 1) / 2 for 4 p = t^2 + 3 f^2 of equation 1 of"
-        " ePrint 2011/465, a cube root of one. (BETA x, y) is -x0^4 times"
-        " (x, y) on G1.",
+        "The cube root of one for which (BETA x, y) is -x0^4 times (x, y)"
+        " on G1.",
         self.fp_hex((self.beta,))[0],
       ),
-      (
-        "frobenius_v",
-        "v^(p - 1) = (1 + u)^((p - 1) / 2), in Fp2.",
-        self.fp_hex(self.frobenius_v),
-      ),
+      ("frobenius_v", "v^(p - 1), in Fp2.", self.fp_hex(self.frobenius_v)),
       (
         "frobenius_w",
-        "w^(p - 1) / v = (1 + u)^((p - 7) / 12), in Fp2.",
+        "w^(p - 1) / v, in Fp2.",
         self.fp_hex(self.frobenius_w),
       ),
       (
         "g1",
         f"The generator of G1, h1 times the point of abscissa {self.g1_x}"
-        f" with the larger ordinate by sign_GF_p. {self.g1_x} is the least"
-        " positive abscissa of a point that h1 takes off the point at"
-        f" infinity. {c.larger_source}",
+        f" with the larger ordinate by sign_GF_p. {c.larger_source}",
         self.fp_hex(self.g1[0] + self.g1[1]),
       ),
       (
         "g2",
         f"The generator of G2, h2 times the point of abscissa {self.g2_x}"
-        " with the larger ordinate, by the rule of g1 over E'.",
+        " with the larger ordinate.",
         [self.fp_hex(self.g2[0]), self.fp_hex(self.g2[1])],
       ),
       (
         "scalar_generator",
-        "The least generator of the scalars. It has the order r - 1, which"
-        " by Lucas's test proves r prime. r - 1 = x0^4 (x0 - 1) (x0 + 1)"
-        f" (x0^2 + 1) has the prime factors {factors}.",
+        "The least generator of the multiplicative group of the scalars.",
         self.scalar_generator,
       ),
       (
         "svdw_z",
-        "Z of the Shallue-van de Woestijne map, the first that the search"
-        " of appendix H.1 of RFC 9380 finds.",
+        "Z of the Shallue-van de Woestijne map, appendix H.1 of RFC 9380.",
         self.svdw_z,
       ),
       (
         "svdw_c",
-        "c1 to c4 of appendix F.1 of RFC 9380, with c3 of sgn0 zero.",
+        "c1 to c4 of appendix F.1 of RFC 9380.",
         self.fp_hex(self.svdw_c),
       ),
-      (
-        "fp_bytes",
-        "Bytes of a coordinate, which leave three bits for the flags of"
-        " the encoding.",
-        self.fp_bytes,
-      ),
+      ("fp_bytes", "Bytes of a coordinate.", self.fp_bytes),
       ("fr_bytes", "Bytes of a scalar.", self.fr_bytes),
       ("level", f"k of hash_to_field, in bits. {c.level_source}", c.level),
       (
         "expand_hash",
-        "The hash of expand_message_xmd, the least of SHA-2 that gives the"
-        " 2 k bits of RFC 9380, section 5.3.1.",
+        "The hash of expand_message_xmd, RFC 9380, section 5.3.1.",
         self.expand_hash,
       ),
-      (
-        "l",
-        "L = ceil((ceil(log2(p)) + k) / 8) of RFC 9380, section 5.",
-        -(-(p.bit_length() + c.level) // 8),
-      ),
+      ("l", "L of hash_to_field, RFC 9380, section 5.", self.l),
       (
         "key_hash",
-        "H of KeyGen, the least of SHA-2 that gives the ceil(log2(r)) bits"
-        " of bls-signature-07, section 2.2.",
+        "H of KeyGen, bls-signature-07, section 2.2.",
         self.key_hash,
       ),
       (
         "keygen_l",
-        "L = ceil((3 * ceil(log2(r))) / 16) of KeyGen, bls-signature-07,"
-        " section 2.3.",
-        -(-3 * r.bit_length() // 16),
+        "L of KeyGen, bls-signature-07, section 2.3.",
+        self.keygen_l,
       ),
       (
         "sig_dst",
