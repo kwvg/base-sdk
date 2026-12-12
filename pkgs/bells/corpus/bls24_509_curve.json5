@@ -31,8 +31,8 @@
   // The cofactor of G2. E' has p^4 + 1 - (t4 +- 3 f) / 2 points, for the trace t4 of E over Fp4 and 4 p^4 = t4^2 + 3
   // f^2. It is prime to h1 and to r, which the subgroup checks rely on.
   "h2": "032916e9e0188e2252da44f42f6dc0e90a66e8c7afa49d50688a07f362ba18a01f6d9317009d55daf8cfa9159e35e2736da6417b31c8550dfc6cd766340d92ab85d629676e78e12d5e76ab9fac536661eea6615242264e5f6b46eba0f95191cd226b0cb144cec686a846de323cbe0244a3b6e5ffe49bd01599f13ad869ff3da2e5551fd9c2d885ef8fb95eb7ffd5460ec84fa36a569bcb5bbbc5a21b025ceceead08540c0accb87d9136ecb9c2cedc2d465831d76ac3551ee87bca06b751c18699a1424ff71e791eb953fa79",
-  // h_eff = 1 - x0 takes E into G1, as section 7 of RFC 9380 and section 5 of ePrint 2019/403 clear the cofactor of a
-  // BLS curve.
+  // h_eff = 1 - x0 is h_eff of section 7 of RFC 9380, by the method of section 5 of ePrint 2019/403. It takes 128 random
+  // points of E into G1.
   "h_eff": 2251800082118658,
   // BETA = (t / f - 1) / 2 for 4 p = t^2 + 3 f^2 of equation 1 of ePrint 2011/465, a cube root of one. (BETA x, y) is
   // -x0^4 times (x, y) on G1.

@@ -458,12 +458,26 @@ class Derived:
     # decides G2 when `r` is prime to its cofactor.
     require(math.gcd(self.h1, self.h2) == 1, "the cofactors are coprime")
     require(math.gcd(self.h1 * self.h2, r) == 1, "r is prime to them")
-    # `h_eff = 1 - x0` takes the curve into G1, as section 7 of RFC 9380 and
-    # section 5 of ePrint 2019/403 clear the cofactor of a BLS curve.
+    # `h_eff = 1 - x0` takes the curve into G1 by the method of section 5 of
+    # ePrint 2019/403, which holds when `1 - x0` is a multiple of the exponent
+    # of the points of order dividing `h1`. Were it not, the points that
+    # `r (1 - x0)` takes to O would form a proper subgroup, closed under
+    # negation, which meets at most half of the abscissas of E. So 128 random
+    # abscissas whose points it takes to O leave a chance of at most 2^-128.
     self.h_eff = 1 - x0
-    for _, point in islice(self.e1.least_points(False), 4):
+    found = 0
+    for i in range(1 << 16):
+      digest = hashlib.sha512(b"BELLS_COFACTOR_" + i.to_bytes(4, "big"))
+      x = fp.lift(int.from_bytes(digest.digest(), "big") % p)
+      point = self.e1.lift_x(x, False)
+      if point is None:
+        continue
       cleared = self.e1.mul(self.h_eff % order, point)
       require(self.e1.mul(r, cleared) is None, "1 - x0 clears the cofactor")
+      found += 1
+      if found == 128:
+        break
+    require(found == 128, "128 random abscissas lie on E")
 
   def endomorphisms(self) -> None:
     """Derive `BETA` and the constants of the Frobenius maps."""
@@ -625,8 +639,9 @@ class Derived:
       ),
       (
         "h_eff",
-        "h_eff = 1 - x0 takes E into G1, as section 7 of RFC 9380 and section"
-        " 5 of ePrint 2019/403 clear the cofactor of a BLS curve.",
+        "h_eff = 1 - x0 is h_eff of section 7 of RFC 9380, by the method of"
+        " section 5 of ePrint 2019/403. It takes 128 random points of E into"
+        " G1.",
         self.h_eff,
       ),
       (
