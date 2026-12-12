@@ -165,6 +165,31 @@ impl rand_core::TryRng for TestRng {
 
 impl rand_core::TryCryptoRng for TestRng {}
 
+/// Draws zero bytes once, then those of `TestRng`.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub(crate) struct ZeroOnce(pub(crate) bool, pub(crate) TestRng);
+
+impl rand_core::TryRng for ZeroOnce {
+  type Error = core::convert::Infallible;
+
+  fn try_next_u32(&mut self) -> Result<u32, Self::Error> {
+    self.1.try_next_u32()
+  }
+
+  fn try_next_u64(&mut self) -> Result<u64, Self::Error> {
+    self.1.try_next_u64()
+  }
+
+  fn try_fill_bytes(&mut self, dst: &mut [u8]) -> Result<(), Self::Error> {
+    if core::mem::replace(&mut self.0, true) {
+      self.1.try_fill_bytes(dst)
+    } else {
+      dst.fill(0);
+      Ok(())
+    }
+  }
+}
+
 /// The constants of a curve, as `contrib/gen_bls24_curve.py` derives them.
 #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq)]
 struct Derived {

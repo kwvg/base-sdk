@@ -18,6 +18,7 @@ use group::prime::PrimeGroup;
 use group::{Group, GroupEncoding};
 use rand_core::TryRng;
 use subtle::{Choice, ConditionallySelectable, ConstantTimeEq, CtOption};
+use zeroize::Zeroizing;
 
 use core::fmt::{Debug, Formatter, Result as FmtResult};
 use core::marker::PhantomData;
@@ -229,8 +230,15 @@ where
 {
   type Scalar = Fr<P, L, N>;
 
+  /// A point other than the point at infinity, so a zero scalar is drawn
+  /// again.
   fn try_random<R: TryRng + ?Sized>(rng: &mut R) -> Result<Self, R::Error> {
-    Ok(Self::base_point() * Fr::try_random(rng)?)
+    loop {
+      let scalar = Zeroizing::new(Fr::try_random(rng)?);
+      if !bool::from(scalar.is_zero()) {
+        return Ok(Self::base_point() * *scalar);
+      }
+    }
   }
 
   fn identity() -> Self {
@@ -279,7 +287,7 @@ where
 mod tests {
   use super::*;
   use crate::h2c::map_to_curve;
-  use crate::tests::{modulus_be, order_be, per_curve, sample_fp, sample_twist_points, TestRng};
+  use crate::tests::{modulus_be, order_be, per_curve, sample_fp, sample_twist_points, TestRng, ZeroOnce};
 
   use group::{Group, GroupEncoding};
 
@@ -379,6 +387,22 @@ mod tests {
   }
 
   per_curve!(group_traits, assert_group_traits);
+
+  /// A random point draws its scalar again after a zero.
+  fn assert_random_skips_zero<P: Bls24Params>()
+  where
+    G1<P>: Group,
+    G2<P>: Group,
+  {
+    assert!(!bool::from(
+      G1::<P>::random(&mut ZeroOnce(false, TestRng(5))).is_identity()
+    ));
+    assert!(!bool::from(
+      G2::<P>::random(&mut ZeroOnce(false, TestRng(5))).is_identity()
+    ));
+  }
+
+  per_curve!(random_skips_zero, assert_random_skips_zero);
 
   /// FNV-1a over the bytes a value hashes.
   struct Fnv(u64);
