@@ -827,9 +827,9 @@ mod tests {
 
   per_curve!(signs, assert_signs);
 
-  /// Base field elements read and write as section 5.3 of
-  /// draft-irtf-cfrg-pairing-friendly-curves-16 writes coordinates, and reduce
-  /// wide inputs modulo `p`.
+  /// Base field elements write as section 5.3 of
+  /// draft-irtf-cfrg-pairing-friendly-curves-16 writes coordinates, and read
+  /// as section 5.4 reads them. Wide inputs reduce modulo `p`.
   fn assert_base_field_bytes<P: Bls24Params>() {
     let p = modulus_be::<P>();
     let mut below = p.clone();
