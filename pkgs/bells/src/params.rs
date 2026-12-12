@@ -85,7 +85,7 @@ pub trait BaseField: SignedField {
 }
 
 /// The scalar field of a curve.
-pub trait ScalarField: PrimeField + Zeroize {
+pub trait ScalarField: PrimeField<Repr: Zeroize> + Zeroize {
   /// Returns the number big-endian `bytes` are, modulo the group order.
   fn from_be_bytes_reduced(bytes: &[u8]) -> Self;
 }

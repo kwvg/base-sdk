@@ -118,11 +118,8 @@ impl<P: Bls24Params> SecretKey<P> {
   }
 
   /// Writes the big-endian encoding of the scalar.
-  pub fn to_bytes(&self) -> Zeroizing<Vec<u8>> {
-    let mut repr = self.0.to_repr();
-    let bytes = Zeroizing::new(repr.as_ref().to_vec());
-    repr.as_mut().zeroize();
-    bytes
+  pub fn to_bytes(&self) -> Zeroizing<<P::Fr as PrimeField>::Repr> {
+    Zeroizing::new(self.0.to_repr())
   }
 
   /// SkToPk.
@@ -247,8 +244,8 @@ mod tests {
     assert_eq!(alloc::format!("{sk:?}"), "SecretKey(..)");
 
     let bytes = sk.to_bytes();
-    assert_eq!(bytes.len(), order_be::<P>().len());
-    assert_eq!(SecretKey::<P>::from_bytes(&bytes).unwrap(), sk);
+    assert_eq!(bytes.as_ref().len(), order_be::<P>().len());
+    assert_eq!(SecretKey::<P>::from_bytes(bytes.as_ref()).unwrap(), sk);
     let r = order_be::<P>();
     let mut below = r.clone();
     *below.last_mut().unwrap() -= 1;

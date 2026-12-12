@@ -6,6 +6,8 @@
 
 //! A fixed-size byte encoding of a scalar or a point.
 
+use zeroize::Zeroize;
+
 /// `N` bytes holding an encoding, usable as an `ff` or `group` representation.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct Repr<const N: usize>(pub [u8; N]);
@@ -39,5 +41,11 @@ impl<const N: usize> From<[u8; N]> for Repr<N> {
 impl<const N: usize> From<Repr<N>> for [u8; N] {
   fn from(repr: Repr<N>) -> Self {
     repr.0
+  }
+}
+
+impl<const N: usize> Zeroize for Repr<N> {
+  fn zeroize(&mut self) {
+    self.0.zeroize();
   }
 }

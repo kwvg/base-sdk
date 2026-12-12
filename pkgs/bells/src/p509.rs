@@ -233,7 +233,7 @@ mod tests {
       let salt = v.salt.as_deref().map(vec_from_hex);
       let sk =
         SecretKey::<Params>::key_gen(&vec_from_hex(&v.ikm), salt.as_deref(), &vec_from_hex(&v.key_info)).unwrap();
-      assert_eq!(sk.to_bytes().as_slice(), vec_from_hex(&v.sk), "{v:?}");
+      assert_eq!(sk.to_bytes().as_ref(), vec_from_hex(&v.sk), "{v:?}");
       assert_eq!(SecretKey::<Params>::from_bytes(&vec_from_hex(&v.sk)), Ok(sk));
     }
   }
