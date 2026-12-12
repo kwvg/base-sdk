@@ -33,7 +33,7 @@ maps, of the subgroup checks and of the map to the curve are computed from the d
 | Property | Value | Notes |
 | --- | --- | --- |
 | Family | `r = x0^8 - x0^4 + 1` <br> `p = (x0 - 1)^2 r / 3 + x0` | Equation 1 of [CLN][cln], for the seed `x0` |
-| Tower | `Fp2 = Fp[u] / (u^2 + 1)` <br> `Fp4 = Fp2[v] / (v^2 - (1 + u))` <br> `Fp12 = Fp4[s] / (s^3 - v)` <br> `Fp24 = Fp12[w] / (w^2 - s)` | The order of tower `T3` of proposition 2 of [CLN][cln], as BLS24 is omitted from [draft-irtf-cfrg-pairing-friendly-curves-16][pfc]. The field is `Fp4[w] / (w^6 - v)` of [RELIC `97db921b`][relic] and [kamel78 `bc646242`][kamel] |
+| Tower | `Fp2 = Fp[u] / (u^2 + 1)` <br> `Fp4 = Fp2[v] / (v^2 - (1 + u))` <br> `Fp12 = Fp4[s] / (s^3 - v)` <br> `Fp24 = Fp12[w] / (w^2 - s)` | Tower `T3` of proposition 2 of [CLN][cln] with its three non-residues negated, as BLS24 is omitted from [draft-irtf-cfrg-pairing-friendly-curves-16][pfc]. The field is `Fp4[w] / (w^6 - v)` of [RELIC `97db921b`][relic] and [kamel78 `bc646242`][kamel] |
 | G2 | Sextic twist over `Fp4`, of D-type `y^2 = x^3 + b / v` or M-type `y^2 = x^3 + b v` | Proposition 4 of [CLN][cln] |
 | Generators | The point of the least integer abscissa, times the cofactor | The abscissa is the least positive one whose multiple is a point other than the point at infinity |
 | Scheme | Proof of possession, signatures in G1 | Section 3.3 of [draft-irtf-cfrg-bls-signature-07][bls] |
